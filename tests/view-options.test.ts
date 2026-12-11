@@ -5,6 +5,7 @@ import { installObsidianDom } from "./helpers/obsidian-dom";
 vi.mock("obsidian", async importOriginal => ({ ...await importOriginal<typeof import("./obsidian-mock")>(), setIcon: vi.fn() }));
 
 import { scanTasks } from "../src/parser";
+import { setLocale } from "../src/i18n";
 import { filterSummary, ViewOptionsPanel, type ViewOptionsState } from "../src/view-options";
 import { TASK_PROPERTIES } from "../src/task-properties";
 
@@ -28,6 +29,30 @@ function setup(initial: Partial<ViewOptionsState> = {}) {
 }
 
 describe("view options panel", () => {
+  it("displays Chinese statuses and saves the same values as the English interface", () => {
+    setLocale("zh");
+    onTestFinished(() => setLocale("en"));
+    const { select, option, state } = setup();
+    select("status").click();
+    option("进行中").click();
+    option("等待中").click();
+    expect(select("status").textContent).toBe("进行中、等待中");
+    expect(state.filters).toEqual([{ property: "status", operator: "is", values: ["In progress", "Waiting"] }]);
+  });
+
+  it.each([{ saved: ["Completed"] }, { saved: ["Completed", "Done"] }])("shows one checked Done for saved status values $saved", ({ saved }) => {
+    setLocale("zh");
+    onTestFinished(() => setLocale("en"));
+    const { select, option, options, state, update } = setup({ filters: [{ property: "status", operator: "is", values: saved }] });
+    expect(select("status").textContent).toBe("已完成");
+    select("status").click();
+    expect(options().filter(item => item.textContent === "已完成")).toHaveLength(1);
+    expect(option("已完成").getAttribute("aria-selected")).toBe("true");
+    expect(update).not.toHaveBeenCalled();
+    option("已完成").click();
+    expect(state.filters).toEqual([]);
+  });
+
   it("opens from its button, focuses the first control, and closes on Escape or an outside click", () => {
     const { panel, toggle, select, key } = setup();
     expect(panel.panel.hidden).toBe(true);

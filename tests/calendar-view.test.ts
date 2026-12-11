@@ -1,11 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("obsidian", async importOriginal => ({ ...await importOriginal<typeof import("./obsidian-mock")>(), Notice: class {}, setIcon: vi.fn() }));
+import { calendarDays, localDate, type CalendarScope } from "../src/calendar";
 import { renderCalendar } from "../src/calendar-view";
+import { setLocale } from "../src/i18n";
 import { scanTasks } from "../src/parser";
 
 class Element extends EventTarget {
   children: Element[] = [];
   text = "";
+  tag = "";
   cls = "";
   style: Record<string, string> = {};
   bounds = { top: 0, height: 1152 };
@@ -16,8 +19,9 @@ class Element extends EventTarget {
   createSpan(options = {}) { return this.createEl("span", options); }
   setAttribute(name: string, value: string) { this.attrs[name] = value; }
   attrs: Record<string, string> = {};
-  createEl(_tag: string, options: { text?: string; cls?: string; attr?: Record<string, string> } = {}): Element {
+  createEl(tag: string, options: { text?: string; cls?: string; attr?: Record<string, string> } = {}): Element {
     const child = new Element();
+    child.tag = tag;
     child.text = options.text ?? "";
     child.cls = options.cls ?? "";
     child.attrs = options.attr ?? {};
@@ -27,6 +31,47 @@ class Element extends EventTarget {
   createDiv(options = {}): Element { return this.createEl("div", options); }
   all(): Element[] { return this.children.flatMap(child => [child, ...child.all()]); }
 }
+
+describe("calendar localization", () => {
+  const year = new Date().getFullYear();
+  const anchor = `${year}-12-11`;
+  const date = localDate(anchor);
+  function elements(scope: CalendarScope): Element[] {
+    const container = new Element();
+    renderCalendar(container as unknown as HTMLElement, {
+      anchor, scope, tasks: [], dateFormat: "YYYY-MM-DD", navigate: vi.fn(), create: vi.fn(), edit: vi.fn(), move: vi.fn(), resize: vi.fn()
+    });
+    return container.all();
+  }
+  afterEach(() => { vi.restoreAllMocks(); setLocale("en"); });
+
+  it("keeps the system's British date order for an English interface", () => {
+    const system = new Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...system, locale: "en-GB" });
+    setLocale("en");
+    expect(elements("day").find(el => el.tag === "h2")?.text)
+      .toBe(date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }));
+  });
+
+  it("uses the full date locale for week and month headings even with English fallback text", () => {
+    setLocale("fr-CA");
+    const fourDays = elements("four-day");
+    expect(fourDays.find(el => el.hasClass("tm-calendar-date"))?.text).toBe(date.toLocaleDateString("fr-CA", { weekday: "short", day: "numeric" }));
+    expect(fourDays.find(el => el.tag === "h2")?.text).toBe(date.toLocaleDateString("fr-CA", { month: "long" }));
+    expect(fourDays.some(el => el.text === "Today")).toBe(true);
+    const months = elements("year");
+    expect(months.filter(el => el.tag === "h3")[11].text).toBe(date.toLocaleDateString("fr-CA", { month: "long" }));
+    const firstDay = calendarDays(`${year}-01-01`, "month")[0];
+    expect(months.find(el => el.hasClass("tm-calendar-weekday"))?.text).toBe(localDate(firstDay).toLocaleDateString("fr-CA", { weekday: "short" }));
+  });
+
+  it.each(["day", "four-day", "week"] as const)("translates the all-day label in %s scope", scope => {
+    setLocale("zh");
+    const view = elements(scope);
+    const label = scope === "day" ? view.find(el => el.hasClass("tm-calendar-allday"))?.children[0] : view.find(el => el.hasClass("tm-calendar-week-gutter"));
+    expect(label?.text).toBe("全天");
+  });
+});
 
 describe("calendar date navigation", () => {
   it.each(["month", "year"] as const)("opens a day from a date number in %s view without creating a task", scope => {

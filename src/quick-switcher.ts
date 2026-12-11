@@ -1,8 +1,10 @@
+import { t } from "./i18n";
+import { viewLabel } from "./i18n/labels";
 import { FuzzySuggestModal, Notice, renderResults, setIcon, type App, type FuzzyMatch } from "obsidian";
 import type TaskManagerPlugin from "./main";
 import type { Task, TaskStatus, TaskViewMode } from "./types";
 import { projectStatuses } from "./project-progress";
-import { STATUS_LABELS, TASK_STATUSES, isClosedStatus } from "./task-status";
+import { TASK_STATUSES, isClosedStatus } from "./task-status";
 
 /** Fuzzy matching every open task on each keystroke is too slow in very large vaults. */
 export const SWITCHER_TASK_LIMIT = 5000;
@@ -16,17 +18,19 @@ export type SwitcherItem =
 
 type SwitcherHost = Pick<TaskManagerPlugin, "index" | "settings" | "openTaskView" | "openProject" | "openTag" | "openEditor">;
 
-const VIEWS: Array<[TaskViewMode, string, string]> = [
-  ["inbox", "Inbox", "inbox"], ["today", "Today", "calendar-check"],
-  ["upcoming", "Upcoming", "calendar-days"], ["all", "All tasks", "list-checks"], ["projects", "Projects", "target"],
-  ["smartLists", "Smart lists", "list-filter"]
+const VIEWS: Array<[TaskViewMode, string]> = [
+  ["inbox", "inbox"], ["today", "calendar-check"],
+  ["upcoming", "calendar-days"], ["all", "list-checks"], ["projects", "target"],
+  ["smartLists", "list-filter"]
 ];
 
 const noteName = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
 
 /** Views, projects, tags and smart lists come first; tasks follow in action-date order. */
 export function switcherItems(plugin: SwitcherHost, taskLimit = SWITCHER_TASK_LIMIT): SwitcherItem[] {
-  const items: SwitcherItem[] = VIEWS.map(([mode, label, icon]) => ({ kind: "view", label, icon, mode }));
+  const items: SwitcherItem[] = VIEWS.map(([mode, icon]) => ({
+    kind: "view", label: mode === "all" ? t("common.allTasks") : mode === "smartLists" ? t("common.smartLists") : viewLabel(mode), icon, mode
+  }));
   const projects = plugin.index.projects();
   const statuses = projectStatuses(projects);
   // Open projects first, then done and cancelled ones.
@@ -44,8 +48,12 @@ export function switcherItems(plugin: SwitcherHost, taskLimit = SWITCHER_TASK_LI
 const ICONS: Record<Exclude<SwitcherItem["kind"], "view">, string> = { project: "target", tag: "hash", smartList: "list-filter", task: "circle" };
 
 function kindLabel(item: SwitcherItem): string {
-  if (item.kind === "project") return isClosedStatus(item.status) ? `${STATUS_LABELS[item.status]} project` : "Project";
-  return { view: "View", tag: "Tag", smartList: "Smart list", task: "Task" }[item.kind];
+  if (item.kind === "project") {
+    if (item.status === "done") return t("quickSwitcher.doneProject");
+    if (item.status === "cancelled") return t("quickSwitcher.cancelledProject");
+    return t("common.project");
+  }
+  return { view: t("common.view"), tag: t("common.tag"), smartList: t("common.smartList"), task: t("common.task") }[item.kind];
 }
 
 export class TaskQuickSwitcher extends FuzzySuggestModal<SwitcherItem> {
@@ -53,7 +61,7 @@ export class TaskQuickSwitcher extends FuzzySuggestModal<SwitcherItem> {
 
   constructor(app: App, private readonly plugin: SwitcherHost) {
     super(app);
-    this.setPlaceholder("Jump to a view, project, tag, smart list, or task…");
+    this.setPlaceholder(t("quickSwitcher.placeholder"));
     this.limit = 200;
   }
 

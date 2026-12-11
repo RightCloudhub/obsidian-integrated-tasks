@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { indentWidth } from "./task-indentation";
 import { placeInSlots, type PlacementOptions } from "./completed-placement";
 import { replaceDescription } from "./task-description";
@@ -35,7 +36,7 @@ export function isMove(task: Task, draft: TaskDraft): boolean {
 export function planBulkTasks(contents: Map<string, string>, changes: BulkTaskChange[], options: BulkTaskOptions = {}): Map<string, string> {
   const get = (path: string): string => {
     const content = contents.get(path);
-    if (content === undefined) throw new Error(`Cannot find note: ${path}`);
+    if (content === undefined) throw new Error(t("error.cannotFindNote", { path }));
     return content;
   };
   // Planning uses original offsets throughout, so each note is parsed once.
@@ -49,7 +50,7 @@ export function planBulkTasks(contents: Map<string, string>, changes: BulkTaskCh
   const entries = changes.map(change => {
     const block = liveTaskBlock(snapshot(change.task.path), change.task, options.dateFormat, options.sectionHeadingLevel);
     const key = `${change.task.path}:${block.start}`;
-    if (seen.has(key)) throw new Error("Selection changed. Select the tasks again.");
+    if (seen.has(key)) throw new Error(t("error.selectionChanged"));
     seen.add(key);
     return { ...change, block };
   });
@@ -62,7 +63,7 @@ export function planBulkTasks(contents: Map<string, string>, changes: BulkTaskCh
   const roots = moving.filter(entry => !moving.some(parent => contains(parent, entry)));
   const anchor = options.anchor ? liveTaskBlock(snapshot(options.anchor.path), options.anchor, options.dateFormat, options.sectionHeadingLevel) : undefined;
   if (anchor && roots.some(entry => entry.task.path === options.anchor!.path && anchor.start >= entry.block.start && anchor.start < entry.block.end)) {
-    throw new Error("Tasks cannot be moved into themselves or their subtasks.");
+    throw new Error(t("error.moveInsideTasks"));
   }
   const lines = new Map([...contents].map(([path, content]) => [path, (snapshots.get(path)?.lines ?? content.split(/\r?\n/)).map(line => [line])]));
   // Apply properties to every explicitly selected task, including selected children.
@@ -72,7 +73,7 @@ export function planBulkTasks(contents: Map<string, string>, changes: BulkTaskCh
       slot[0] = rewriteTaskLine(slot[0], { ...entry.draft, indent: entry.block.indent }, options.dateFormat, options.linkDates);
     }
     if (entry.draft?.description !== undefined && entry.draft.description !== (entry.task.description ?? "")) {
-      if ((entry.block.description ?? "") !== (entry.task.description ?? "")) throw new Error("Task description changed. Refresh and try again.");
+      if ((entry.block.description ?? "") !== (entry.task.description ?? "")) throw new Error(t("error.descriptionChanged"));
       replaceDescription(lines.get(entry.task.path)!, entry.block.start, entry.block.descriptionLines ?? [], entry.draft.description, entry.block.indent, entry.block.description);
     }
   }

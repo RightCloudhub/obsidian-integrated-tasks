@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 vi.mock("obsidian", async original => ({ ...await original<typeof import("./obsidian-mock")>(), setIcon: vi.fn() }));
 import { Platform } from "obsidian";
 import { installObsidianDom } from "./helpers/obsidian-dom";
-import { dismissPopovers, openChoicePopover, placePopover, PRIORITY_CHOICES, type ChoiceInput } from "../src/choice-popover";
+import { dismissPopovers, openChoicePopover, placePopover, priorityChoices, projectChoices, type Choice, type ChoiceInput } from "../src/choice-popover";
 import { openDatePopover } from "../src/date-popover";
+import { setLocale } from "../src/i18n";
 import { parseRepeatInput } from "../src/parser";
 
 beforeAll(() => installObsidianDom());
@@ -13,7 +14,7 @@ afterEach(() => { document.body.empty(); });
 function priority(selected?: string) {
   const anchor = document.body.createSpan({ text: "High priority" });
   const choose = vi.fn();
-  const handle = openChoicePopover({ anchor, label: "Priority", choices: PRIORITY_CHOICES, selected, choose });
+  const handle = openChoicePopover({ anchor, label: "Priority", choices: priorityChoices(), selected, choose });
   const options = () => Array.from(handle.element.querySelectorAll<HTMLElement>("[role=option]"));
   const key = (target: Element, name: string) => target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
   return { handle, choose, options, key, anchor };
@@ -79,7 +80,7 @@ describe("pressing the button a popover opened from", () => {
 
   it("closes a choice popover the same way, while a press on something else that is no button just closes it", () => {
     const button = document.body.createEl("button", { text: "P2", attr: { "data-tm-focus-key": "priority" } });
-    const opened = vi.fn(() => openChoicePopover({ anchor: button, label: "Priority", choices: PRIORITY_CHOICES, choose: vi.fn() }));
+    const opened = vi.fn(() => openChoicePopover({ anchor: button, label: "Priority", choices: priorityChoices(), choose: vi.fn() }));
     button.addEventListener("click", opened);
     button.click();
     press(button);
@@ -120,10 +121,11 @@ describe("closing with their view", () => {
 });
 
 describe("a field above the choices", () => {
-  function withInput(input: ChoiceInput) {
+  function withInput(input: ChoiceInput, choices: Choice[] = [
+    { value: "Inbox.md", label: "Inbox" }, { value: "Home.md", label: "Home", separated: true }, { value: "Work.md", label: "Work", detail: "Office" }
+  ]) {
     const anchor = document.body.createSpan({ text: "Project" });
     const choose = vi.fn();
-    const choices = [{ value: "Inbox.md", label: "Inbox" }, { value: "Home.md", label: "Home", separated: true }, { value: "Work.md", label: "Work", detail: "Office" }];
     const handle = openChoicePopover({ anchor, label: "Move to project", choices, selected: "Work.md", choose, input });
     const field = handle.element.querySelector<HTMLInputElement>("input")!;
     const type = (text: string) => { field.value = text; field.dispatchEvent(new Event("input")); };
@@ -165,6 +167,24 @@ describe("a field above the choices", () => {
     expect(run).toHaveBeenCalledExactlyOnceWith("Garden");
     expect(choose).not.toHaveBeenCalled();
     expect(handle.element.isConnected).toBe(false);
+  });
+
+  it.each([["Inbox.md", "Inbox"], ["Notes/Quick Capture.md", "Quick Capture"]])("finds the localized inbox at %s by its filename", (path, name) => {
+    setLocale("zh");
+    onTestFinished(() => setLocale("en"));
+    const create = vi.fn();
+    const { choose, field, type, key, shown } = withInput({
+      placeholder: "查找项目", filter: true, create: { label: text => `创建项目「${text}」`, run: create }
+    }, projectChoices([], path));
+    type(name.slice(0, 2));
+    expect(shown()[0]).toBe("收件箱");
+    for (const exact of ["收件箱", `${name}.md`, name.toLowerCase()]) {
+      type(exact);
+      expect(shown()).toEqual(["收件箱"]);
+    }
+    key(field, "Enter");
+    expect(choose).toHaveBeenCalledExactlyOnceWith(path);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("opens with the current text in the field, selected so typing replaces it", () => {

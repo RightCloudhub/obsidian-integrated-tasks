@@ -1,9 +1,11 @@
+import { t } from "./i18n";
 import { MarkdownRenderChild, Notice, Platform, setIcon, TFile } from "obsidian";
 import type TaskManagerPlugin from "./main";
 import { renderCalendar } from "./calendar-view";
 import { calendarDate, rescheduledDraft, type CalendarScope } from "./calendar";
 import { formatDate, todayIso } from "./date";
 import { kanbanColumns } from "./kanban";
+import { taskGroupTarget, type ListDropGroup } from "./list-drag";
 import { groupTasks, orderTaskTree, sortTasks } from "./query";
 import { isRepeatingTask, recurringFile } from "./recurring-task";
 import { parseTaskQuery, QUERY_KEYS, type ParsedTaskQuery } from "./task-query";
@@ -13,6 +15,7 @@ import { createTaskRow, dropEmptyRowParts } from "./task-row";
 import { renderThingsTaskDetails } from "./things-row-details";
 import { renderThingsBoardCard } from "./things-task-card";
 import { STATUS_LABELS } from "./task-status";
+import { taskGroupLabel } from "./task-group-label";
 import { noteGroupName } from "./structure";
 import type { Task, TaskGrouping } from "./types";
 
@@ -66,7 +69,7 @@ export class TaskQueryBlock extends MarkdownRenderChild {
       const root = this.containerEl;
       root.empty();
       const box = root.createDiv({ cls: "tm-query-error", attr: { role: "alert" } });
-      box.createEl("strong", { text: "This task query has a problem" });
+      box.createEl("strong", { text: t("query.problem") });
       box.createEl("ul").createEl("li", { text: error instanceof Error ? error.message : String(error) });
     }
   }
@@ -88,10 +91,10 @@ export class TaskQueryBlock extends MarkdownRenderChild {
     root.toggleClass("is-calendar-view", !parsed.errors.length && parsed.layout === "calendar");
     if (parsed.errors.length) {
       const box = root.createDiv({ cls: "tm-query-error", attr: { role: "alert" } });
-      box.createEl("strong", { text: "This task query has a problem" });
+      box.createEl("strong", { text: t("query.problem") });
       const list = box.createEl("ul");
       for (const error of parsed.errors) list.createEl("li", { text: error });
-      box.createDiv({ cls: "tm-query-help", text: `Options: ${QUERY_KEYS.join(", ")}.` });
+      box.createDiv({ cls: "tm-query-help", text: t("query.options", { options: QUERY_KEYS.join(", ") }) });
       return;
     }
     const all = sortTasks(this.plugin.index.query(parsed.query), parsed.sort, parsed.descending);
@@ -103,13 +106,13 @@ export class TaskQueryBlock extends MarkdownRenderChild {
       header.createSpan({ cls: "tm-section-count", text: String(tasks.length) });
     }
     if (parsed.layout === "calendar") { this.renderCalendar(root, tasks, parsed); return; }
-    if (!tasks.length) { root.createDiv({ cls: "tm-query-empty", text: "No matching tasks." }); return; }
+    if (!tasks.length) { root.createDiv({ cls: "tm-query-empty", text: t("query.noMatch") }); return; }
     const shown = parsed.layout === "board" ? this.renderBoard(root, tasks, parsed) : this.renderList(root, tasks, parsed);
     if (shown < tasks.length) {
       const footer = root.createDiv({ cls: "tm-query-footer" });
-      footer.createSpan({ text: `Showing ${shown} of ${tasks.length} tasks.` });
+      footer.createSpan({ text: t("query.showing", { count: shown, total: tasks.length }) });
       const opens = parsed.opens;
-      if (opens) footer.createEl("button", { text: "Show all" }).addEventListener("click", () => {
+      if (opens) footer.createEl("button", { text: t("query.showAll") }).addEventListener("click", () => {
         void this.plugin.openTaskView(opens as Parameters<QueryHost["openTaskView"]>[0]).catch(error => new Notice(String(error)));
       });
     }
@@ -118,10 +121,11 @@ export class TaskQueryBlock extends MarkdownRenderChild {
   /** Rows, under a heading per group, up to the limit; returns how many it shows. */
   private renderList(root: HTMLElement, tasks: Task[], parsed: ParsedTaskQuery): number {
     let remaining = parsed.limit;
-    const groups = parsed.grouping === "none" || parsed.grouping === "default" ? new Map([["", tasks]]) : groupTasks(tasks, parsed.grouping);
+    const grouping = parsed.grouping === "none" || parsed.grouping === "default" ? undefined : parsed.grouping;
+    const groups = grouping ? groupTasks(tasks, grouping) : new Map([["", tasks]]);
     for (const [key, group] of groups) {
       if (remaining <= 0) break;
-      if (key) root.createDiv({ cls: "tm-query-group", text: this.groupTitle(key, parsed.grouping) });
+      if (key && grouping) root.createDiv({ cls: "tm-query-group", text: this.groupTitle(key, taskGroupTarget(grouping, group[0])) });
       const list = root.createDiv({ cls: "tm-task-list", attr: { role: "list" } });
       const visible = new Set(group.map(task => task.id));
       for (const task of orderTaskTree(group).slice(0, remaining)) this.renderRow(list, task, this.depth(task, visible), parsed.grouping, visible);
@@ -137,16 +141,16 @@ export class TaskQueryBlock extends MarkdownRenderChild {
   private renderBoard(root: HTMLElement, tasks: Task[], parsed: ParsedTaskQuery): number {
     const shown = tasks.slice(0, parsed.limit);
     const grouping: TaskGrouping = parsed.grouping === "none" || parsed.grouping === "default" ? "status" : parsed.grouping;
-    const closed = [STATUS_LABELS.done, STATUS_LABELS.cancelled];
-    const columns = kanbanColumns(shown, grouping).filter(column => grouping !== "status" || parsed.query.showCompleted || column.tasks.length || !closed.includes(column.title));
-    const board = root.createDiv({ cls: "tm-kanban", attr: { "aria-label": "Task board" } });
+    const closed = new Set<string | number | undefined>([STATUS_LABELS.done, STATUS_LABELS.cancelled]);
+    const columns = kanbanColumns(shown, grouping).filter(column => grouping !== "status" || parsed.query.showCompleted || column.tasks.length || !closed.has(column.target?.value));
+    const board = root.createDiv({ cls: "tm-kanban", attr: { "aria-label": t("board.title") } });
     for (const column of columns) {
       const section = board.createEl("section", { cls: "tm-kanban-column" });
       const header = section.createDiv({ cls: "tm-kanban-column-header" });
-      header.createEl("h2", { text: this.groupTitle(column.title, grouping) });
+      header.createEl("h2", { text: this.groupTitle(column.title, column.target) });
       const list = section.createDiv({ cls: "tm-task-list", attr: { role: "list" } });
       for (const task of column.tasks) this.renderRow(list, task, 0, grouping, undefined, true);
-      if (!column.tasks.length) section.createDiv({ cls: "tm-kanban-empty", text: "No tasks" });
+      if (!column.tasks.length) section.createDiv({ cls: "tm-kanban-empty", text: t("common.noTasks") });
     }
     return shown.length;
   }
@@ -165,13 +169,13 @@ export class TaskQueryBlock extends MarkdownRenderChild {
       toggle: (task, completed) => store.toggle(task, completed),
       resize: async (task, date, time, duration) => {
         const latest = index.taskById(task.id);
-        if (!latest) throw new Error("Task no longer exists.");
+        if (!latest) throw new Error(t("error.taskMissing"));
         await store.update(latest, { ...rescheduledDraft(latest, date, time), durationMinutes: duration });
         await index.refreshPath(latest.path);
       },
       move: async (task, date, time) => {
         const latest = index.taskById(task.id) ?? task;
-        const paths = await store.bulkChange([latest], original => rescheduledDraft(original, date, time), {}, `Rescheduled “${latest.title}”`);
+        const paths = await store.bulkChange([latest], original => rescheduledDraft(original, date, time), {}, t("change.rescheduled", { tasks: t("task.quotedTitle", { title: latest.title }) }));
         for (const path of paths) await index.refreshPath(path);
       }
     });
@@ -182,9 +186,10 @@ export class TaskQueryBlock extends MarkdownRenderChild {
     if (!root.isConnected && this.calendarScroll === undefined) root.win.requestAnimationFrame(() => { if (root.isConnected && this.calendarScroll === undefined) this.render(); });
   }
 
-  private groupTitle(key: string, grouping: TaskGrouping): string {
+  private groupTitle(key: string, target?: ListDropGroup): string {
     if (/^\d{4}-\d{2}-\d{2}$/.test(key)) return formatDate(key, this.plugin.dateFormat());
-    return grouping === "source" ? noteGroupName(key, this.plugin.settings.noteGroupLabel) : key;
+    const title = target?.property === "source" ? noteGroupName(key, this.plugin.settings.noteGroupLabel) : key;
+    return taskGroupLabel(title, target);
   }
 
   private depth(task: Task, visible: Set<string>): number {
@@ -210,13 +215,13 @@ export class TaskQueryBlock extends MarkdownRenderChild {
     checkbox.addEventListener("change", () => {
       void this.plugin.store.toggle(task, checkbox.checked).catch((error: unknown) => {
         checkbox.checked = !checkbox.checked;
-        new Notice(error instanceof Error ? error.message : "Could not update the task.");
+        new Notice(error instanceof Error ? error.message : t("error.updateTask"));
       });
     });
     title.addEventListener("click", () => this.plugin.openTask(task));
     try {
       // As in a task view: routine-note repeats get an icon (in the Things style the repeat icon is the checkbox).
-      if (!things && recurringFile(app, task)) setIcon(primary.createSpan({ cls: "tm-task-recurring", attr: { role: "img", "aria-label": "Recurring task", title: "Recurring task" } }), "repeat-2");
+      if (!things && recurringFile(app, task)) setIcon(primary.createSpan({ cls: "tm-task-recurring", attr: { role: "img", "aria-label": t("task.recurring"), title: t("task.recurring") } }), "repeat-2");
     } catch { /* Ambiguous recurring links remain editable through the task editor. */ }
     const details: TaskDetailsOptions & { tags: string[]; openSource: () => void } = {
       grouping: grouping === "default" ? "none" : grouping, dateFormat: this.plugin.dateFormat(),

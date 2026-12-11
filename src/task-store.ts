@@ -1,3 +1,5 @@
+import { getLocale, t } from "./i18n";
+import { statusLabel } from "./i18n/labels";
 import { updateRecurringLogDates } from "./recurring-log";
 import { recurringFile, repeatRules, nextRepeatDate, repeatAnchor, storedRepeatAnchor, advanceRecurringTask, appendRecurringLog, advanceInlineRepeat, REPEAT_ANCHOR, type RecurringOutcome } from "./recurring-task";
 import { todayIso } from "./date";
@@ -18,7 +20,7 @@ import {
   toggleTaskInContent,
   updateTaskInContent
 } from "./markdown";
-import { STATUS_LABELS, draftStatus, isClosedStatus, statusFromLabel } from "./task-status";
+import { draftStatus, isClosedStatus, statusFromLabel } from "./task-status";
 import type { PlacementOptions } from "./completed-placement";
 import type { ParsedTaskMetadata, Task, TaskDraft, TaskManagerSettings, TaskStatus } from "./types";
 
@@ -56,11 +58,11 @@ export function previewCreatedTask(path: string, content: string, draft: TaskDra
 
 function taskName(title: string): string {
   const trimmed = title.trim();
-  return `“${trimmed.length > 40 ? `${trimmed.slice(0, 39)}…` : trimmed}”`;
+  return t("task.quotedTitle", { title: trimmed.length > 40 ? `${trimmed.slice(0, 39)}…` : trimmed });
 }
 
 function tasksName(tasks: Array<{ title: string }>): string {
-  return tasks.length === 1 ? taskName(tasks[0].title) : `${tasks.length} tasks`;
+  return tasks.length === 1 ? taskName(tasks[0].title) : t("common.taskCount", { count: tasks.length });
 }
 
 export class TaskStore {
@@ -83,7 +85,7 @@ export class TaskStore {
   ) {}
 
   updateDates(sourceFormats: string[]): Promise<string[]> {
-    return this.run("Updated task dates", () => this.updateDatesNow(sourceFormats));
+    return this.run(t("change.updatedDates"), () => this.updateDatesNow(sourceFormats));
   }
 
   private async updateDatesNow(sourceFormats: string[]): Promise<string[]> {
@@ -107,7 +109,7 @@ export class TaskStore {
   }
 
   toggle(task: Task, completed: boolean): Promise<void> {
-    return this.run(`${completed ? "Completed" : "Reopened"} ${taskName(task.title)}`, async () => {
+    return this.run(t(completed ? "change.completed" : "change.reopened", { tasks: taskName(task.title) }), async () => {
       if (completed && (recurringFile(this.app, task) || task.repeat)) {
         await this.resolveRecurringNow(task, "COMPLETED");
         return;
@@ -126,15 +128,15 @@ export class TaskStore {
   }
 
   resolveRecurring(task: Task, outcome: RecurringOutcome): Promise<string[]> {
-    const verb = outcome === "COMPLETED" ? "Completed" : "Cancelled";
-    return this.run(`${verb} ${taskName(task.title)}`, () => this.resolveRecurringNow(task, outcome));
+    const label = t(outcome === "COMPLETED" ? "change.completed" : "change.cancelled", { tasks: taskName(task.title) });
+    return this.run(label, () => this.resolveRecurringNow(task, outcome));
   }
 
   private async resolveRecurringNow(task: Task, outcome: RecurringOutcome): Promise<string[]> {
     const recurring = recurringFile(this.app, task);
     if (!recurring) {
-      if (!task.repeat) throw new Error("Task does not repeat.");
-      if (task.completed) throw new Error("Select an open repeating task.");
+      if (!task.repeat) throw new Error(t("error.taskNotRepeating"));
+      if (task.completed) throw new Error(t("error.selectRepeating"));
       // An inline repeat has no routine note: advance its dates in place, with no log or anchor.
       const file = this.requireFile(task.path);
       const draft: TaskDraft = { ...draftForGroup(task), ...advanceInlineRepeat(task), status: "todo", completed: false };
@@ -153,7 +155,7 @@ export class TaskStore {
 
   /** Advance one recurring task to its next instance and log the outcome, within planned contents. */
   private advanceRecurring(contents: Map<string, string>, task: Task, recurring: TFile, outcome: RecurringOutcome): { task: Task; anchor?: string } {
-    if (task.completed || !task.scheduledDate) throw new Error("Select an open recurring task with a scheduled date.");
+    if (task.completed || !task.scheduledDate) throw new Error(t("error.selectRecurring"));
     const definition = contents.get(recurring.path)!;
     const rules = repeatRules(definition);
     const anchor = repeatAnchor(rules, task.scheduledDate, storedRepeatAnchor(definition));
@@ -180,7 +182,7 @@ export class TaskStore {
   }
 
   delete(task: Task): Promise<void> {
-    return this.run(`Deleted ${taskName(task.title)}`, async () => {
+    return this.run(t("change.deleted", { tasks: taskName(task.title) }), async () => {
       const file = this.requireFile(task.path);
       await this.process(file, content => {
         const block = liveTaskBlock(content, task, this.getDateFormat(), this.getSectionHeadingLevel());
@@ -191,7 +193,7 @@ export class TaskStore {
 
   /** Writes a new task; resolves to the line it landed on in its note. */
   create(draft: TaskDraft): Promise<number> {
-    return this.run(`Added ${taskName(draft.title)}`, async () => {
+    return this.run(t("change.added", { tasks: taskName(draft.title) }), async () => {
       const { path, heading } = splitDestination(draft.destination);
       const file = heading ? this.requireFile(path) : await this.ensureFile(path);
       let line = -1;
@@ -209,7 +211,7 @@ export class TaskStore {
    * indentation) or, with no `after`, at the end of the parent's block one level deeper. Resolves to the line it took.
    */
   addSubtask(parent: Task, subtask: ParsedTaskMetadata, after?: Task): Promise<number> {
-    return this.run(`Added ${taskName(subtask.title)}`, async () => {
+    return this.run(t("change.added", { tasks: taskName(subtask.title) }), async () => {
       const file = this.requireFile(parent.path);
       let added = -1;
       await this.process(file, content => {
@@ -226,7 +228,7 @@ export class TaskStore {
   }
 
   update(task: Task, draft: TaskDraft): Promise<void> {
-    return this.run(`Edited ${taskName(task.title)}`, async () => {
+    return this.run(t("change.edited", { tasks: taskName(task.title) }), async () => {
       // Description edits, moves and recurring completions share the planned, all-or-nothing bulk path.
       if ((draft.description !== undefined && draft.description !== (task.description ?? "")) || isMove(task, draft) || this.completesRecurring(task, draft) || this.places(task, draft)) {
         await this.bulkChangeNow([task], () => draft);
@@ -245,7 +247,7 @@ export class TaskStore {
       const change = patchFor(task);
       const closed = change.status && { completed: isClosedStatus(change.status) };
       return { ...draftForGroup(task), ...change, ...closed };
-    }, {}, `Edited ${tasksName(tasks)}`);
+    }, {}, t("change.edited", { tasks: tasksName(tasks) }));
   }
 
   /** The Markdown of tasks (each with its notes and subtasks) for the clipboard, as their notes now read. */
@@ -264,7 +266,7 @@ export class TaskStore {
     const lines = pastedTaskLines(text);
     if (!lines) return Promise.resolve(undefined);
     const count = lines.filter(line => /^[-+*]\s+\[[^\]]\]/.test(line)).length;
-    return this.run(`Pasted ${count === 1 ? "a task" : `${count} tasks`}`, async () => {
+    return this.run(t("change.pasted", { count }), async () => {
       if ("after" in where) {
         const file = this.requireFile(where.after.path);
         let line = -1;
@@ -289,7 +291,7 @@ export class TaskStore {
 
   /** Copies each task, with its notes and subtasks, right below it. */
   duplicate(tasks: Task[]): Promise<string[]> {
-    return this.run(`Duplicated ${tasksName(tasks)}`, async () => {
+    return this.run(t("change.duplicated", { tasks: tasksName(tasks) }), async () => {
       const paths = [...new Set(tasks.map(task => task.path))];
       for (const path of paths) {
         await this.process(this.requireFile(path), content =>
@@ -302,11 +304,11 @@ export class TaskStore {
   /** Done completes a repeating task and cancelled cancels its occurrence: either advances it, logging COMPLETED or CANCELED. */
   setStatus(tasks: Task[], status: TaskStatus): Promise<string[]> {
     return this.bulkChange(tasks, task => ({ ...draftForGroup(task), status, completed: isClosedStatus(status) }), {},
-      `Marked ${tasksName(tasks)} as ${STATUS_LABELS[status].toLowerCase()}`);
+      t("change.status", { tasks: tasksName(tasks), status: statusLabel(status).toLocaleLowerCase(getLocale()) }));
   }
 
   bulkDelete(tasks: Task[]): Promise<string[]> {
-    return this.bulkChange(tasks, () => undefined, { delete: true }, `Deleted ${tasksName(tasks)}`);
+    return this.bulkChange(tasks, () => undefined, { delete: true }, t("change.deleted", { tasks: tasksName(tasks) }));
   }
 
   bulkDrop(tasks: Task[], group?: ListDropGroup, anchor?: Task, placement?: ListPlacement): Promise<string[]> {
@@ -365,8 +367,8 @@ export class TaskStore {
     const undoing = direction === "undo";
     const result = this.queue.then(async () => {
       const [from, to] = undoing ? [this.history, this.redoHistory] : [this.redoHistory, this.history];
-      if (!change || !from.includes(change)) throw new Error(`Nothing to ${direction}.`);
-      const changed = (path: string): Error => new Error(`Can't ${direction}: ${path.replace(/\.md$/i, "")} has changed since.`);
+      if (!change || !from.includes(change)) throw new Error(t(undoing ? "notice.nothingToUndo" : "notice.nothingToRedo"));
+      const changed = (path: string): Error => new Error(t(undoing ? "error.undoConflict" : "error.redoConflict", { path: path.replace(/\.md$/i, "") }));
       const targets: { path: string; file?: TFile; expected?: string; next?: string }[] = [];
       for (const entry of change.files) {
         const [expected, next] = undoing ? [entry.after, entry.before] : [entry.before, entry.after];
@@ -456,7 +458,7 @@ export class TaskStore {
    * advanced and logged as completed (or cancelled), as resolveRecurring does, instead of being checked; its other
    * property changes still apply, and an explicitly changed scheduled date wins over the next instance.
    */
-  bulkChange(tasks: Task[], draft: (task: Task) => TaskDraft | undefined, options: BulkTaskOptions = {}, label = `Updated ${tasksName(tasks)}`): Promise<string[]> {
+  bulkChange(tasks: Task[], draft: (task: Task) => TaskDraft | undefined, options: BulkTaskOptions = {}, label = t("change.updated", { tasks: tasksName(tasks) })): Promise<string[]> {
     return this.run(label, () => this.bulkChangeNow(tasks, draft, options));
   }
 
@@ -511,7 +513,7 @@ export class TaskStore {
     try {
       for (const [path, content] of after) {
         await this.process(files.get(path)!, current => {
-          if (current !== before.get(path)) throw new Error("A note changed during the bulk action. Refresh and try again.");
+          if (current !== before.get(path)) throw new Error(t("error.bulkNoteChanged"));
           return content;
         });
         written.push(path);
@@ -521,12 +523,12 @@ export class TaskStore {
       for (const path of written.reverse()) {
         try {
           await this.app.vault.process(files.get(path)!, current => {
-            if (current !== after.get(path)) throw new Error("Note changed");
+            if (current !== after.get(path)) throw new Error(t("error.noteConflict"));
             return before.get(path)!;
           });
         } catch { conflicts.push(path); }
       }
-      if (conflicts.length) throw new Error(`Bulk action interrupted. Could not restore changed notes: ${conflicts.join(", ")}. Review those notes before retrying.`);
+      if (conflicts.length) throw new Error(t("error.bulkConflict", { paths: conflicts.join(t("common.listSeparator")) }));
       throw cause;
     }
     return [...after.keys()];
@@ -534,7 +536,7 @@ export class TaskStore {
 
   private requireFile(path: string): TFile {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-    if (!(file instanceof TFile)) throw new Error(`Cannot find note: ${path}`);
+    if (!(file instanceof TFile)) throw new Error(t("error.cannotFindNote", { path }));
     return file;
   }
 
@@ -542,7 +544,7 @@ export class TaskStore {
     const normalized = normalizePath(path.endsWith(".md") ? path : `${path}.md`);
     const existing = this.app.vault.getAbstractFileByPath(normalized);
     if (existing instanceof TFile) return existing;
-    if (existing) throw new Error(`${normalized} is not a Markdown file.`);
+    if (existing) throw new Error(t("error.notMarkdown", { path: normalized }));
     const created = await this.createNote(normalized, "");
     await this.remember(created, true);
     return created;
@@ -557,7 +559,7 @@ export class TaskStore {
       current = current ? `${current}/${part}` : part;
       const folder = this.app.vault.getAbstractFileByPath(current);
       if (!folder) await this.app.vault.createFolder(current);
-      else if (!(folder instanceof TFolder)) throw new Error(`${current} is not a folder.`);
+      else if (!(folder instanceof TFolder)) throw new Error(t("error.notFolder", { path: current }));
     }
     return this.app.vault.create(path, content);
   }
@@ -565,17 +567,17 @@ export class TaskStore {
 
 function dropLabel(tasks: Task[], group?: ListDropGroup, anchor?: Task): string {
   const name = tasksName(tasks);
-  if (anchor) return `Moved ${name}`;
+  if (anchor) return t("change.moved", { tasks: name });
   switch (group?.property) {
-    case "date": case "scheduledDate": case "deadline": case "scheduledTime": case "deadlineTime": return `Rescheduled ${name}`;
+    case "date": case "scheduledDate": case "deadline": case "scheduledTime": case "deadlineTime": return t("change.rescheduled", { tasks: name });
     case "status": {
-      if (group.value === "Open") return `Reopened ${name}`;
+      if (group.value === "Open") return t("change.reopened", { tasks: name });
       const status = statusFromLabel(String(group.value ?? ""));
-      if (status) return `Marked ${name} as ${STATUS_LABELS[status].toLowerCase()}`;
+      if (status) return t("change.status", { tasks: name, status: statusLabel(status).toLocaleLowerCase(getLocale()) });
       break;
     }
-    case "priority": return `Changed priority of ${name}`;
-    case "tags": return `Changed tags of ${name}`;
+    case "priority": return t("change.priority", { tasks: name });
+    case "tags": return t("change.tags", { tasks: name });
   }
-  return group?.destination ? `Moved ${name}` : `Updated ${name}`;
+  return group?.destination ? t("change.moved", { tasks: name }) : t("change.updated", { tasks: name });
 }

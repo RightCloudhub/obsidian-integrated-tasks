@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { lineEnding } from "./markdown";
 import { parseRepeatRule, parseTaskLine, rewriteTaskLine } from "./parser";
 import { nonBodyLines } from "./structure";
@@ -18,21 +19,9 @@ export interface TasksImportOptions {
 
 export type TasksImportSkip = "status" | "numbered" | "repeat" | "whenDone" | "dependency" | "start" | "cancelled";
 
-const SKIP_LABELS: Record<TasksImportSkip, [string, string, string]> = {
-  status: ["task", "tasks", "with an unsupported status, such as [!] or [>], left unchanged"],
-  numbered: ["numbered-list task", "numbered-list tasks", "left unchanged"],
-  repeat: ["repeat rule", "repeat rules", "this plugin doesn't support, kept as text"],
-  // Converted, but repeating from the task's date rather than from when it's done.
-  whenDone: ["repeat rule", "repeat rules", "with “when done” converted to a fixed schedule"],
-  dependency: ["task", "tasks", "with IDs, dependencies, or on-completion actions, kept as text"],
-  start: ["start date", "start dates", "kept as text"],
-  cancelled: ["cancelled date", "cancelled dates", "kept as text"]
-};
-
 /** For example "2 tasks with an unsupported status, such as [!] or [>], left unchanged." */
 export function skipLabel(skip: TasksImportSkip, count: number): string {
-  const [one, many, rest] = SKIP_LABELS[skip];
-  return `${count} ${count === 1 ? one : many} ${rest}.`;
+  return t(`import.skip.${skip}`, { count });
 }
 
 export interface TasksLineResult { line: string; changed: boolean; skips: TasksImportSkip[] }

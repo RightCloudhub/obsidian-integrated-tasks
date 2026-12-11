@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { bodyLines, nonBodyLines, scanSections, type NoteHeading } from "./structure";
 import { rewriteTaskLine } from "./parser";
 import { indentWidth as width } from "./task-indentation";
@@ -40,7 +41,7 @@ export function findLiveLine(lines: string[], task: Task, sectionHeadingLevel = 
   const inSection = matches.filter(consistent);
   if (inSection.length === 1) return inSection[0];
   if (!inSection.length && matches.length === 1) return matches[0];
-  throw new Error("The task changed in its note. Refresh the view and try again.");
+  throw new Error(t("error.taskChangedInNote"));
 }
 
 /** Completing marks any status done; reopening a done or cancelled task makes it to do. */
@@ -74,12 +75,12 @@ export function insertIntoDestination(content: string, block: string[], heading?
   let scopeEnd = headings[0]?.line ?? lines.length;
   if (heading) {
     const target = headings.find((item) => item.name.toLocaleLowerCase() === heading.toLocaleLowerCase());
-    if (!target) throw new Error(`Cannot find heading: ${heading}`);
+    if (!target) throw new Error(t("error.cannotFindHeading", { heading }));
     insertion = target.endLine + 1;
     scopeEnd = headings.find((item) => item.line > target.line)?.line ?? lines.length;
   } else if (lines[0]?.trim() === "---") {
     const end = lines.findIndex((line, index) => index > 0 && /^(---|\.\.\.)\s*$/.test(line));
-    if (end < 0) throw new Error("The destination has unclosed YAML frontmatter.");
+    if (end < 0) throw new Error(t("error.unclosedFrontmatter"));
     insertion = end + 1;
   }
   const firstTask = bodyLines(content).find(({ text, line }) =>

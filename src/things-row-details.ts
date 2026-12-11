@@ -1,8 +1,10 @@
+import { t } from "./i18n";
+import { statusLabel } from "./i18n/labels";
 import { setIcon } from "obsidian";
 import { formatDate, todayIso } from "./date";
 import { deadlineIsOverdue, editable, taskDayDistance, taskDoneDateLabel, taskTimeDurationLabel, taskTimeLabel, type TaskDetailsOptions } from "./task-row-details";
 import type { ProjectDraft } from "./project-creator";
-import { STATUS_ICONS, STATUS_LABELS } from "./task-status";
+import { STATUS_ICONS } from "./task-status";
 import type { Project, Task } from "./types";
 
 /** Where the Things style places a row's details: before the title, after it on the same line, and on a quieter line below. */
@@ -24,7 +26,7 @@ export interface ThingsDetailsOptions extends TaskDetailsOptions {
 /** "Tomorrow", a weekday within the coming week, then "Oct 8" (with the year outside the current one). */
 export function thingsDateLabel(date: string, now = new Date()): string {
     const days = taskDayDistance(date, now);
-    if (days === 1) return "Tomorrow";
+    if (days === 1) return t("common.tomorrow");
     if (days > 1 && days < 7) return formatDate(date, "ddd");
     return taskDoneDateLabel(date, now);
 }
@@ -32,9 +34,9 @@ export function thingsDateLabel(date: string, now = new Date()): string {
 /** "today", "1 day left", "12 days left", "3 days ago". */
 export function thingsDeadlineLabel(date: string, now = new Date()): string {
     const days = taskDayDistance(date, now);
-    if (days === 0) return "today";
+    if (days === 0) return t("date.todayLower");
     const count = Math.abs(days);
-    return `${count} day${count === 1 ? "" : "s"} ${days < 0 ? "ago" : "left"}`;
+    return t(days < 0 ? "date.daysAgo" : "date.daysLeft", { count });
 }
 
 /** A date as plain text after its icon, as the deadline reads. */
@@ -58,8 +60,8 @@ export function renderThingsTaskDetails(parts: ThingsRowParts, task: Task, optio
     // A completed date, when recorded, stands in for the scheduled one.
     const done = task.status === "done" && task.completedDate && show("completed") ? task.completedDate : undefined;
     const scheduled = !done && task.scheduledDate && showDate("scheduledDate") ? task.scheduledDate : undefined;
-    const scheduledTitle = scheduled ? `Scheduled ${formatDate(scheduled, options.dateFormat)}` : "";
-    const editScheduled = (element: HTMLElement): void => editable(element, `Edit scheduled date: ${formatDate(scheduled!, options.dateFormat)}`, "scheduledDate", () => options.edit("scheduledDate"));
+    const scheduledTitle = scheduled ? t("task.datedScheduled", { date: formatDate(scheduled, options.dateFormat) }) : "";
+    const editScheduled = (element: HTMLElement): void => editable(element, t("task.editScheduled", { date: formatDate(scheduled!, options.dateFormat) }), "scheduledDate", () => options.edit("scheduledDate"));
     if (scheduled === today && options.todayMarker !== false) {
         const star = parts.lead.createSpan({ cls: "tm-things-today", attr: { title: scheduledTitle } });
         setIcon(star, "star");
@@ -72,9 +74,9 @@ export function renderThingsTaskDetails(parts: ThingsRowParts, task: Task, optio
     const subtasks = options.subtaskMark !== false ? task.childIds.length : 0;
     const notes = Boolean(task.description?.trim());
     if (subtasks || notes) {
-        const count = `${subtasks} subtask${subtasks === 1 ? "" : "s"}`;
-        const [icon, label, title] = subtasks && notes ? ["list-todo", "Has subtasks and notes", `${count} and notes`]
-            : subtasks ? ["list-checks", "Has subtasks", count] : ["layout-list", "Has notes", "Notes"];
+        const count = t("task.subtaskCount", { count: subtasks });
+        const [icon, label, title] = subtasks && notes ? ["list-todo", t("task.hasSubtasksAndNotes"), t("task.notesAndSubtasks", { subtasks: count })]
+            : subtasks ? ["list-checks", t("task.hasSubtasks"), count] : ["layout-list", t("task.hasNotes"), t("task.notes")];
         const mark = parts.inline.createSpan({ cls: "tm-things-checklist", attr: { role: "img", "aria-label": label, title } });
         setIcon(mark, icon);
         Array.from(parts.inline.children).find(child => child.classList.contains("tm-task-title"))?.after(mark);
@@ -82,13 +84,13 @@ export function renderThingsTaskDetails(parts: ThingsRowParts, task: Task, optio
     if (show("tags") && !byTag) for (const tag of options.tags) {
         // A long tag may shrink to a few letters when the line is full; a short one is already that small.
         const label = parts.inline.createSpan({ cls: `tm-things-tag${tag.length > 5 ? " is-long" : ""}`, text: tag });
-        if (options.openTag) editable(label, `Open tag: ${tag}`, `tag:${tag}`, () => options.openTag!(tag));
-        else editable(label, `Edit tags: ${tag}`, `tag:${tag}`, () => options.edit("tags"));
+        if (options.openTag) editable(label, t("tags.open", { tag }), `tag:${tag}`, () => options.openTag!(tag));
+        else editable(label, t("tags.edit", { tag }), `tag:${tag}`, () => options.edit("tags"));
     }
 
     // At the end of the line (or below the title): the date with its time, then the deadline, each as text after its icon.
     const trailing = (options.datesBelow ? parts.secondary : parts.inline).createSpan({ cls: "tm-things-trailing" });
-    if (done) dateText(trailing, "tm-things-done", taskDoneDateLabel(done, now), `Completed ${formatDate(done, options.dateFormat)}`, "calendar-check");
+    if (done) dateText(trailing, "tm-things-done", taskDoneDateLabel(done, now), t("task.datedCompleted", { date: formatDate(done, options.dateFormat) }), "calendar-check");
     const time = taskTimeDurationLabel(
         show("scheduledTime") ? task.scheduledTime : undefined,
         show("duration") ? task.durationMinutes : undefined
@@ -99,36 +101,36 @@ export function renderThingsTaskDetails(parts: ThingsRowParts, task: Task, optio
         const hasTime = Boolean(task.scheduledTime && show("scheduledTime"));
         const label = [dated ? thingsDateLabel(scheduled!, now) : "", time].filter(Boolean).join(", ");
         const when = dateText(trailing, `tm-things-when${dated && scheduled! < today ? " is-overdue" : ""}`, label,
-            dated ? scheduledTitle : hasTime ? "Scheduled time" : "Duration", dated ? "calendar" : "clock");
+            dated ? scheduledTitle : hasTime ? t("property.scheduledTime") : t("property.duration"), dated ? "calendar" : "clock");
         if (dated) editScheduled(when);
-        else editable(when, `Edit ${hasTime ? "scheduled date and time" : "duration"}: ${time}`, "time", () => options.edit(hasTime ? "scheduledDate" : "durationMinutes"));
+        else editable(when, t(hasTime ? "task.editScheduleTime" : "task.editDuration", { time }), "time", () => options.edit(hasTime ? "scheduledDate" : "durationMinutes"));
     }
     const due = task.deadline && showDate("deadline") ? thingsDeadlineLabel(task.deadline, now) : "";
     const dueTime = task.deadlineTime && show("deadlineTime") ? taskTimeLabel(task.deadlineTime) : "";
     if (due || dueTime) {
         const urgent = !task.completed && (deadlineIsOverdue(task.deadline, task.deadlineTime, now) || task.deadline === today);
-        const deadline = trailing.createSpan({ cls: `tm-things-deadline${urgent ? " is-urgent" : ""}`, attr: { title: `Deadline: ${[task.deadline && formatDate(task.deadline, options.dateFormat), dueTime].filter(Boolean).join(", ")}` } });
+        const deadline = trailing.createSpan({ cls: `tm-things-deadline${urgent ? " is-urgent" : ""}`, attr: { title: t("date.deadlineLabel", { date: [task.deadline && formatDate(task.deadline, options.dateFormat), dueTime].filter(Boolean).join(t("common.listSeparator")) }) } });
         setIcon(deadline.createSpan({ cls: "tm-task-detail-icon", attr: { "aria-hidden": "true" } }), "flag");
         deadline.createSpan({ text: [due, dueTime].filter(Boolean).join(", ") });
-        editable(deadline, `Edit deadline: ${task.deadline ?? ""}${dueTime ? `, ${dueTime}` : ""}`, "deadline", () => options.edit("deadline"));
+        editable(deadline, t("task.editDeadline", { date: [task.deadline, dueTime].filter(Boolean).join(t("common.listSeparator")) }), "deadline", () => options.edit("deadline"));
     }
     if (!trailing.childElementCount) trailing.remove();
 
     // Below the title: the note the task lives in, when the list spans several.
     if (options.source && show("source") && !byNote) {
         const source = parts.secondary.createSpan({ cls: "tm-things-source", text: options.source.replace(/\.md$/i, "").split("/").pop(), attr: { title: options.source } });
-        editable(source, `Open source note: ${options.source}`, "source", options.openSource);
+        editable(source, t("task.openSource", { source: options.source }), "source", options.openSource);
     }
 }
 
 /** A project's `status` property, when it has one: its icon and name, which open the status list. */
 export function renderProjectStatus(parent: HTMLElement, project: Project, edit: (field: keyof ProjectDraft) => void): void {
     if (!project.status) return;
-    const label = STATUS_LABELS[project.status];
-    const status = parent.createSpan({ cls: `tm-project-status is-${project.status}`, attr: { title: `Status: ${label}` } });
+    const label = statusLabel(project.status);
+    const status = parent.createSpan({ cls: `tm-project-status is-${project.status}`, attr: { title: t("project.statusDetail", { status: label }) } });
     setIcon(status.createSpan({ cls: "tm-task-detail-icon", attr: { "aria-hidden": "true" } }), STATUS_ICONS[project.status]);
     status.createSpan({ text: label });
-    editable(status, `Edit project status: ${label}`, "project-status", () => edit("status"));
+    editable(status, t("project.editStatus", { status: label }), "project-status", () => edit("status"));
 }
 
 export interface ThingsProjectOptions {
@@ -158,17 +160,17 @@ export function renderThingsProjectDetails(parts: ThingsRowParts, project: Proje
         const range = dateText(trailing, "tm-things-when tm-things-range", "",
             `${formatDate(project.scheduledDate, options.dateFormat)} – ${formatDate(project.endDate, options.dateFormat)}`);
         const text = range.lastElementChild as HTMLElement;
-        const start = text.createSpan({ text: label(project.scheduledDate), attr: { title: `Starts ${formatDate(project.scheduledDate, options.dateFormat)}` } });
-        editable(start, `Edit project start date: ${start.textContent ?? ""}`, "project-date", () => options.edit("date"));
+        const start = text.createSpan({ text: label(project.scheduledDate), attr: { title: t("project.starts", { date: formatDate(project.scheduledDate, options.dateFormat) }) } });
+        editable(start, t("project.editStart", { date: start.textContent ?? "" }), "project-date", () => options.edit("date"));
         text.appendText(" – ");
-        const end = text.createSpan({ text: label(project.endDate), attr: { title: `Ends ${formatDate(project.endDate, options.dateFormat)}` } });
-        editable(end, `Edit project end date: ${end.textContent ?? ""}`, "project-end", () => options.edit("endDate"));
+        const end = text.createSpan({ text: label(project.endDate), attr: { title: t("project.ends", { date: formatDate(project.endDate, options.dateFormat) }) } });
+        editable(end, t("project.editEnd", { date: end.textContent ?? "" }), "project-end", () => options.edit("endDate"));
     } else if (project.scheduledDate && project.scheduledDate > today) {
-        const start = dateText(trailing, "tm-things-when", thingsDateLabel(project.scheduledDate, now), `Starts ${formatDate(project.scheduledDate, options.dateFormat)}`);
-        editable(start, `Edit project start date: ${start.textContent ?? ""}`, "project-date", () => options.edit("date"));
+        const start = dateText(trailing, "tm-things-when", thingsDateLabel(project.scheduledDate, now), t("project.starts", { date: formatDate(project.scheduledDate, options.dateFormat) }));
+        editable(start, t("project.editStart", { date: start.textContent ?? "" }), "project-date", () => options.edit("date"));
     } else if (project.endDate) {
-        const end = dateText(trailing, "tm-things-when", `Until ${label(project.endDate)}`, `Ends ${formatDate(project.endDate, options.dateFormat)}`);
-        editable(end, `Edit project end date: ${end.textContent ?? ""}`, "project-end", () => options.edit("endDate"));
+        const end = dateText(trailing, "tm-things-when", t("project.until", { date: label(project.endDate) }), t("project.ends", { date: formatDate(project.endDate, options.dateFormat) }));
+        editable(end, t("project.editEnd", { date: end.textContent ?? "" }), "project-end", () => options.edit("endDate"));
     }
     renderThingsProjectDeadline(trailing, project, options);
     if (!trailing.childElementCount) trailing.remove();
@@ -180,8 +182,8 @@ export function renderThingsProjectDeadline(parent: HTMLElement, project: Projec
     const now = options.now ?? new Date();
     const urgent = deadlineIsOverdue(project.deadline, project.deadlineTime, now) || project.deadline === todayIso(now);
     const time = project.deadlineTime ? taskTimeLabel(project.deadlineTime) : "";
-    const deadline = parent.createSpan({ cls: `tm-things-deadline${urgent ? " is-urgent" : ""}`, attr: { title: `Deadline: ${[formatDate(project.deadline, options.dateFormat), time].filter(Boolean).join(", ")}` } });
+    const deadline = parent.createSpan({ cls: `tm-things-deadline${urgent ? " is-urgent" : ""}`, attr: { title: t("date.deadlineLabel", { date: [formatDate(project.deadline, options.dateFormat), time].filter(Boolean).join(t("common.listSeparator")) }) } });
     setIcon(deadline.createSpan({ cls: "tm-task-detail-icon", attr: { "aria-hidden": "true" } }), "flag");
     deadline.createSpan({ text: [thingsDeadlineLabel(project.deadline, now), time].filter(Boolean).join(", ") });
-    editable(deadline, `Edit project deadline: ${formatDate(project.deadline, options.dateFormat)}`, "project-deadline", () => options.edit("deadline"));
+    editable(deadline, t("project.editDeadline", { date: formatDate(project.deadline, options.dateFormat) }), "project-deadline", () => options.edit("deadline"));
 }

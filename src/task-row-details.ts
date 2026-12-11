@@ -1,4 +1,6 @@
-import { formatDuration, repeatLabel } from "./parser";
+import { t } from "./i18n";
+import { formatDuration } from "./parser";
+import { repeatDisplayLabel, repeatTooltip } from "./repeat-display";
 import { setIcon } from "obsidian";
 import { daysBetween } from "./calendar";
 import { formatDate, todayIso } from "./date";
@@ -12,32 +14,36 @@ export function taskDayDistance(date: string, now = new Date()): number {
 
 export function taskScheduleLabel(date: string, now = new Date()): string {
     const days = taskDayDistance(date, now);
-    if (days < 0) return `${-days}d ago`;
-    if (days === 0) return "Today";
-    if (days === 1) return "Tomorrow";
+    if (days < 0) return t("date.daysAgoShort", { count: -days });
+    if (days === 0) return t("common.today");
+    if (days === 1) return t("common.tomorrow");
     return taskDoneDateLabel(date, now);
 }
 
 /** "4d", "2m" or "1y": how far off a deadline is, either way. */
 function deadlineDistance(days: number): string {
     const count = Math.abs(days);
-    return count >= 365 ? `${Math.floor(count / 365)}y` : count >= 30 ? `${Math.floor(count / 30)}m` : `${count}d`;
+    if (count >= 365) return t("date.yearsShort", { count: Math.floor(count / 365) });
+    if (count >= 30) return t("date.monthsShort", { count: Math.floor(count / 30) });
+    return t("date.daysShort", { count });
 }
 
 export function taskDeadlineLabel(date: string, now = new Date()): string {
     const days = taskDayDistance(date, now);
-    return days === 0 ? "Today" : `${deadlineDistance(days)}${days < 0 ? " ago" : ""}`;
+    if (days === 0) return t("common.today");
+    const distance = deadlineDistance(days);
+    return days < 0 ? t("date.elapsedShort", { distance }) : distance;
 }
 
 /** A task row's deadline countdown, as Griply shows it: "4d" to go, "-7d" overdue, or "Today". */
 export function taskDeadlineCountdown(date: string, now = new Date()): string {
     const days = taskDayDistance(date, now);
-    return days === 0 ? "Today" : `${days < 0 ? "-" : ""}${deadlineDistance(days)}`;
+    return days === 0 ? t("common.today") : `${days < 0 ? "-" : ""}${deadlineDistance(days)}`;
 }
 
 /** "Sep 27", or "Sep 27, 2025" outside the current year. */
 export function taskDoneDateLabel(date: string, now = new Date()): string {
-    return formatDate(date, date.slice(0, 4) === String(now.getFullYear()) ? "MMM D" : "MMM D, YYYY");
+    return formatDate(date, t(date.slice(0, 4) === String(now.getFullYear()) ? "date.short" : "date.shortWithYear"));
 }
 
 export function deadlineIsDistant(date: string | undefined, now = new Date()): boolean {
@@ -53,22 +59,28 @@ export function deadlineIsOverdue(date: string | undefined, time: string | undef
     return hour * 60 + minute < now.getHours() * 60 + now.getMinutes();
 }
 
+function clockTime(hour: number, minute: number): string {
+    return `${hour % 12 || 12}:${String(minute).padStart(2, "0")}`;
+}
+
 export function taskTimeLabel(time: string): string {
     const [hour, minute] = time.split(":").map(Number);
-    return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour >= 12 ? "PM" : "AM"}`;
+    return t(hour >= 12 ? "date.pm" : "date.am", { time: clockTime(hour, minute) });
 }
 
 /** Compact clock ranges keep both meridiems when crossing noon or midnight. */
 export function taskTimeDurationLabel(time?: string, duration?: number): string {
     if (!time) return duration ? formatDuration(duration) : "";
-    const start = taskTimeLabel(time);
-    if (!duration) return start;
+    if (!duration) return taskTimeLabel(time);
     const [hour, minute] = time.split(":").map(Number);
     const total = hour * 60 + minute + duration;
     const endMinute = total % 1440;
-    const end = taskTimeLabel(`${Math.floor(endMinute / 60)}:${endMinute % 60}`);
-    const samePeriod = start.slice(-2) === end.slice(-2) && total < 1440;
-    return `${samePeriod ? start.slice(0, -3) : start}-${end}${total >= 1440 ? ` (+${Math.floor(total / 1440)}d)` : ""}`;
+    const endHour = Math.floor(endMinute / 60);
+    const samePeriod = (hour < 12) === (endHour < 12) && total < 1440;
+    const range = samePeriod
+        ? t(hour < 12 ? "date.amRange" : "date.pmRange", { start: clockTime(hour, minute), end: clockTime(endHour, endMinute % 60) })
+        : t("date.timeRange", { start: taskTimeLabel(time), end: taskTimeLabel(`${endHour}:${endMinute % 60}`) });
+    return total >= 1440 ? t("date.rangeAcrossDays", { range, count: Math.floor(total / 1440) }) : range;
 }
 
 export interface TaskDetailsOptions {
@@ -111,24 +123,24 @@ export function renderTaskDetails(primary: HTMLElement, metadata: HTMLElement, t
         const schedule = metadata.createSpan({ cls: "tm-task-schedule", attr: { title: [task.scheduledDate && formatDate(task.scheduledDate, options.dateFormat), task.scheduledTime].filter(Boolean).join(", ") } });
         if (date) {
             const dateLabel = schedule.createSpan({ cls: !task.completed && task.scheduledDate! < todayIso(now) ? "is-overdue" : "", text: date });
-            editable(dateLabel, `Edit scheduled date: ${date}`, "scheduledDate", () => options.edit("scheduledDate"));
+            editable(dateLabel, t("task.editScheduled", { date }), "scheduledDate", () => options.edit("scheduledDate"));
         }
         if (time) {
             const timeLabel = schedule.createSpan({ text: `${date ? ", " : ""}${time}` });
             const hasTime = task.scheduledTime && show("scheduledTime") && grouping !== "scheduledTime";
-            editable(timeLabel, `Edit ${hasTime ? "scheduled date and time" : "duration"}: ${time}`, "time", () => options.edit(hasTime ? "scheduledDate" : "durationMinutes"));
+            editable(timeLabel, t(hasTime ? "task.editScheduleTime" : "task.editDuration", { time }), "time", () => options.edit(hasTime ? "scheduledDate" : "durationMinutes"));
         }
     }
     // Beside the title, as in Griply: a repeat icon (its rule in the tooltip), a notes icon, then the deadline pill.
     if (task.repeat && show("repeat") && grouping !== "repeat") {
-        const label = repeatLabel(task.repeat);
-        const repeat = primary.createSpan({ cls: "tm-task-repeat", attr: { title: `Repeats ${label.toLowerCase()}` } });
+        const label = repeatDisplayLabel(task.repeat);
+        const repeat = primary.createSpan({ cls: "tm-task-repeat", attr: { title: repeatTooltip(task.repeat) } });
         const icon = repeat.createSpan({ cls: "tm-task-detail-icon", attr: { "aria-hidden": "true" } });
         setIcon(icon, "repeat");
-        editable(repeat, `Edit repeat: ${label}`, "repeat", () => options.edit("repeat"));
+        editable(repeat, t("task.editRepeat", { rule: label }), "repeat", () => options.edit("repeat"));
     }
     if (task.description?.trim()) {
-        const notes = primary.createSpan({ cls: "tm-task-notes-mark", attr: { role: "img", "aria-label": "Has notes", title: "Notes" } });
+        const notes = primary.createSpan({ cls: "tm-task-notes-mark", attr: { role: "img", "aria-label": t("task.hasNotes"), title: t("task.notes") } });
         setIcon(notes, "align-left");
     }
     const due = task.deadline && showDate("deadline") ? taskDeadlineCountdown(task.deadline, now) : "";
@@ -138,21 +150,21 @@ export function renderTaskDetails(primary: HTMLElement, metadata: HTMLElement, t
         const icon = badge.createSpan({ cls: "tm-task-detail-icon", attr: { "aria-hidden": "true" } });
         setIcon(icon, "flag");
         badge.createSpan({ text: [due, dueTime].filter(Boolean).join(", ") });
-        editable(badge, `Edit deadline: ${task.deadline ?? ""}${dueTime ? `, ${dueTime}` : ""}`, "deadline", () => options.edit("deadline"));
+        editable(badge, t("task.editDeadline", { date: [task.deadline, dueTime].filter(Boolean).join(t("common.listSeparator")) }), "deadline", () => options.edit("deadline"));
     }
     if (task.status === "done" && task.completedDate && show("completed") && grouping !== "completed") {
-        metadata.createSpan({ cls: "tm-task-done", text: `Done ${taskDoneDateLabel(task.completedDate, now)}`, attr: { title: `Completed ${formatDate(task.completedDate, options.dateFormat)}` } });
+        metadata.createSpan({ cls: "tm-task-done", text: t("task.datedDone", { date: taskDoneDateLabel(task.completedDate, now) }), attr: { title: t("task.datedCompleted", { date: formatDate(task.completedDate, options.dateFormat) }) } });
     }
     if (options.source && show("source") && grouping !== "source") {
         const source = metadata.createSpan({ cls: "tm-task-source", text: options.source.replace(/\.md$/i, "").split("/").pop(), attr: { title: options.source } });
-        editable(source, `Open source note: ${options.source}`, "source", options.openSource);
+        editable(source, t("task.openSource", { source: options.source }), "source", options.openSource);
     }
     if (show("tags") && grouping !== "tags") for (const tag of options.tags) {
         const label = metadata.createSpan({ cls: "tm-task-tag" });
         const icon = label.createSpan({ cls: "tm-task-detail-icon", attr: { "aria-hidden": "true" } });
         setIcon(icon, "tag");
         label.createSpan({ text: tag });
-        if (options.openTag) editable(label, `Open tag: ${tag}`, `tag:${tag}`, () => options.openTag!(tag));
-        else editable(label, `Edit tags: ${tag}`, `tag:${tag}`, () => options.edit("tags"));
+        if (options.openTag) editable(label, t("tags.open", { tag }), `tag:${tag}`, () => options.openTag!(tag));
+        else editable(label, t("tags.edit", { tag }), `tag:${tag}`, () => options.edit("tags"));
     }
 }

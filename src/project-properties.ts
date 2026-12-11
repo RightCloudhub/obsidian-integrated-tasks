@@ -1,9 +1,15 @@
+import { t } from "./i18n";
 import type { ProjectDateField } from "./gantt";
 import { formatDate, parseStrictDateExpression } from "./date";
 import { STATUS_LABELS, statusFromLabel } from "./task-status";
 import type { Priority, ProjectProperties } from "./types";
 
 export const PROJECT_COLORS = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "gray"] as const;
+
+export function projectColorLabel(color: string): string {
+  const name = PROJECT_COLORS.find(name => name === color);
+  return name ? t(`project.color.${name}`) : color;
+}
 
 /** The canonical frontmatter value: a lowercase colour name or hex, or undefined when invalid. */
 export function projectColorName(raw: unknown): string | undefined {
@@ -102,10 +108,10 @@ export function parseProjectParent(frontmatter?: Record<string, unknown>): strin
 
 /** Preserve property names and date-link formatting when saving a Gantt handle. */
 export function updateProjectDate(frontmatter: Record<string, unknown>, field: ProjectDateField, value: string, expected: ProjectProperties, dateFormat?: string): void {
-  if (!parseStrictDateExpression(value)) throw new Error("Invalid project date.");
+  if (!parseStrictDateExpression(value)) throw new Error(t("error.invalidProjectDate"));
   const current = parseProjectProperties(frontmatter, dateFormat);
   for (const key of ["scheduledDate", "endDate", "deadline"] as const) {
-    if (current[key] !== expected[key]) throw new Error("Project dates changed while dragging. Refresh and try again.");
+    if (current[key] !== expected[key]) throw new Error(t("error.projectDatesChanged"));
   }
   const aliases = field === "scheduledDate" ? ["date", "startdate", "scheduleddate"] : field === "endDate" ? ["enddate"] : ["deadline"];
   const keys = Object.keys(frontmatter);

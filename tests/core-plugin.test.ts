@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 
+const hostLanguage = vi.hoisted(() => ({ value: "en" as string | undefined }));
+
 vi.mock("obsidian", async importOriginal => {
   class Plugin {
     private readonly cleanups: Array<() => void> = [];
@@ -41,6 +43,7 @@ vi.mock("obsidian", async importOriginal => {
   }
   return {
     ...await importOriginal<typeof import("./obsidian-mock")>(),
+    get getLanguage() { return hostLanguage.value === undefined ? undefined : () => hostLanguage.value; },
     Plugin, Setting, ItemView: class {}, MarkdownView: class {}, Modal: class { open() {} },
     PluginSettingTab: class { hide() {} }, Notice: class {}, setIcon: vi.fn()
   };
@@ -48,6 +51,7 @@ vi.mock("obsidian", async importOriginal => {
 vi.mock("../src/note-token-editor", () => ({ noteTokenEditor: vi.fn() }));
 
 import { Setting, TFile, TFolder, WorkspaceLeaf } from "obsidian";
+import { setLocale } from "../src/i18n";
 import TaskManagerPlugin from "../src/main";
 import * as parser from "../src/parser";
 import { TaskManagerSettingTab } from "../src/settings";
@@ -137,10 +141,43 @@ async function loaded(paths?: string[]) {
 const controller = (plugin: TaskManagerPlugin): unknown => (plugin as unknown as { taskModeController?: unknown }).taskModeController;
 const retargeting = (plugin: TaskManagerPlugin): Promise<void> => (plugin as unknown as { viewRetargeting: Promise<void> }).viewRetargeting;
 
-beforeEach(() => { vi.stubGlobal("window", globalThis); });
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+beforeEach(() => { hostLanguage.value = "en"; vi.stubGlobal("window", globalThis); });
+afterEach(() => { setLocale("en"); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("plugin lifecycle", () => {
+  it.each([
+    { api: "zh", stored: "en", command: "打开收件箱", heading: "常规" },
+    { api: undefined, stored: "zh", command: "打开收件箱", heading: "常规" },
+    { api: "fr", stored: "zh", command: "Open inbox", heading: "General" }
+  ])("localizes commands and settings with app locale $api and stored locale $stored", async ({ api, stored, command, heading }) => {
+    hostLanguage.value = api;
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "language" ? stored : null });
+    const { app } = environment();
+    const plugin = new TaskManagerPlugin(app, {} as never);
+    const registerCommand = vi.spyOn(plugin, "addCommand");
+    await plugin.onload();
+    try {
+      expect(registerCommand).toHaveBeenCalledWith(expect.objectContaining({ id: "open-inbox", name: command }));
+      expect(new TaskManagerSettingTab(app, plugin).getSettingDefinitions()[0].heading).toBe(heading);
+    } finally { plugin.unload(); }
+  });
+
+  it("registers views and English commands when a legacy host denies access to storage", async () => {
+    hostLanguage.value = undefined;
+    setLocale("zh");
+    vi.stubGlobal("window", Object.create(window, {
+      localStorage: { get() { throw new DOMException("Storage is restricted", "SecurityError"); } }
+    }));
+    const plugin = new TaskManagerPlugin(environment().app, {} as never);
+    const command = vi.spyOn(plugin, "addCommand");
+    const view = vi.spyOn(plugin, "registerView");
+    try {
+      await plugin.onload();
+      expect(view).toHaveBeenCalledWith(TASK_MAIN_VIEW, expect.any(Function));
+      expect(command).toHaveBeenCalledWith(expect.objectContaining({ id: "open-inbox", name: "Open inbox" }));
+    } finally { plugin.unload(); }
+  });
+
   it("indexes on layout ready, starts task mode after the index, and unregisters everything on unload", async () => {
     const env = environment(["A.md", "B.md"]);
     const plugin = new TaskManagerPlugin(env.app, {} as never);

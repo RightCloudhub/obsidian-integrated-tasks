@@ -24,6 +24,12 @@ npm install
 
 The source is TypeScript in `src/`, with styles in `styles.css`. Tasks stay plain Markdown: the plugin reads and writes the notes they live in, and anything it writes must still read well as Markdown.
 
+## Translations
+
+Add interface messages to `src/i18n/en.ts` and update the matching keys in `src/i18n/zh-CN.ts`. Call `t("feature.message")` from `src/i18n` when rendering an element or registering a command. Use named placeholders like `{{name}}` inside a complete message. Pass `count` as a number for count-dependent text. Each language can use a single string or provide an `other` form and any additional plural forms it needs.
+
+To add a language, create a catalog that `satisfies Catalog` and register its locale code in `src/i18n/index.ts`. Keep command IDs, Markdown tokens and saved filter values independent of translated labels.
+
 ## Pull requests
 
 - Keep each pull request to one change, and add or update tests for what it changes.

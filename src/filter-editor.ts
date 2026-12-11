@@ -1,5 +1,5 @@
-import { filterOperators, PRIORITY_FILTER_VALUES, propertyLabel, propertyValue, type TASK_PROPERTIES } from "./task-properties";
-import { STATUS_LABELS, TASK_STATUSES } from "./task-status";
+import { t } from "./i18n";
+import { filterOperators, filterValueLabel, PRIORITY_FILTER_VALUES, propertyValue, selectedFilterValues, statusFilterChoices, type TASK_PROPERTIES } from "./task-properties";
 import type { FilterOperator, Task, TaskFilter } from "./types";
 
 type Clause = { operator: FilterOperator | ""; values: string[]; join: "and" | "or" };
@@ -10,6 +10,7 @@ const complete = (clause: Clause): boolean => Boolean(clause.operator && (
 
 export function renderPropertyFilter(container: HTMLElement, property: typeof TASK_PROPERTIES[number], initial: TaskFilter | undefined,
   tasks: Task[] | (() => Task[]), onChange: (filter: TaskFilter | undefined) => void): void {
+  const propertyLabel = t(`property.${property.key}`);
   const clauses: Clause[] = [{ operator: initial?.operator ?? "", values: [...initial?.values ?? []], join: "and" },
     ...(initial?.conditions ?? []).map(condition => ({ ...condition, values: [...condition.values] }))];
   const apply = (): void => {
@@ -26,25 +27,27 @@ export function renderPropertyFilter(container: HTMLElement, property: typeof TA
     clauses.forEach((clause, index) => {
       const row = container.createDiv({ cls: "tm-filter-clause" });
       if (index) {
-        const join = row.createEl("select", { cls: "tm-filter-join", attr: { "aria-label": `${property.label} connector ${index}` } });
-        join.createEl("option", { value: "and", text: "AND" });
-        join.createEl("option", { value: "or", text: "OR" });
+        const join = row.createEl("select", { cls: "tm-filter-join", attr: { "aria-label": t("filter.connector", { label: propertyLabel, number: index }) } });
+        join.createEl("option", { value: "and", text: t("filter.and") });
+        join.createEl("option", { value: "or", text: t("filter.or") });
         join.value = clause.join;
         join.addEventListener("change", () => { clause.join = join.value === "or" ? "or" : "and"; apply(); });
       }
-      const operator = row.createEl("select", { attr: { "aria-label": `${property.label} condition${index ? ` ${index + 1}` : ""}` } });
-      operator.createEl("option", { value: "", text: "Any value" });
+      const operator = row.createEl("select", { attr: {
+        "aria-label": index ? t("filter.numberedCondition", { label: propertyLabel, number: index + 1 }) : t("filter.condition", { label: propertyLabel })
+      } });
+      operator.createEl("option", { value: "", text: t("filter.anyValue") });
       for (const [value, text] of filterOperators(property.kind)) operator.createEl("option", { value, text });
       operator.value = clause.operator;
       const inputs = row.createDiv({ cls: "tm-filter-values" });
       if (index) {
-        const remove = row.createEl("button", { text: "×", attr: { "aria-label": `Remove ${property.label} condition ${index + 1}` } });
+        const remove = row.createEl("button", { text: "×", attr: { "aria-label": t("filter.removeCondition", { label: propertyLabel, number: index + 1 }) } });
         remove.addEventListener("click", () => { clauses.splice(index, 1); render(); apply(); });
       }
-      const add = row.createEl("select", { cls: "tm-filter-join", attr: { "aria-label": `Add ${property.label} condition` } });
-      add.createEl("option", { value: "", text: "AND / OR…" });
-      add.createEl("option", { value: "and", text: "AND" });
-      add.createEl("option", { value: "or", text: "OR" });
+      const add = row.createEl("select", { cls: "tm-filter-join", attr: { "aria-label": t("filter.addCondition", { label: propertyLabel }) } });
+      add.createEl("option", { value: "", text: t("filter.addConnector") });
+      add.createEl("option", { value: "and", text: t("filter.and") });
+      add.createEl("option", { value: "or", text: t("filter.or") });
       const sync = (): void => { add.hidden = index !== clauses.length - 1 || !clauses.every(complete); };
       syncControls.push(sync);
       add.addEventListener("change", () => {
@@ -57,29 +60,32 @@ export function renderPropertyFilter(container: HTMLElement, property: typeof TA
         inputs.empty();
         if (!clause.operator || ["has", "missing"].includes(clause.operator)) return;
         if (property.kind === "choice") {
-          // Older smart lists may hold "Open" or "Completed"; keep them listed so they can be cleared.
-          const statuses = TASK_STATUSES.map(status => STATUS_LABELS[status]);
-          const choices = property.key === "priority" ? PRIORITY_FILTER_VALUES : property.key === "status" ? [...statuses, ...clause.values.filter(value => !statuses.includes(value))]
+          const selected = selectedFilterValues(property.key, clause.values);
+          const choices = property.key === "priority" ? PRIORITY_FILTER_VALUES : property.key === "status" ? statusFilterChoices(selected)
             : [...new Set((typeof tasks === "function" ? tasks() : tasks).map(task => propertyValue(task, property.key)).filter(value => value !== undefined && value !== "").map(String))].sort();
           for (const value of choices) {
             const label = inputs.createEl("label");
             const check = label.createEl("input", { type: "checkbox" });
-            check.checked = clause.values.includes(value);
-            label.createSpan({ text: propertyLabel(property.key, value) });
+            check.checked = selected.has(value);
+            label.createSpan({ text: filterValueLabel(property.key, value) });
             check.addEventListener("change", () => {
-              clause.values = check.checked ? [...clause.values, value] : clause.values.filter(item => item !== value); changed();
+              if (check.checked) selected.add(value); else selected.delete(value);
+              clause.values = [...selected];
+              changed();
             });
           }
         } else {
           for (let i = 0; i < (clause.operator === "between" ? 2 : 1); i++) {
             const input = inputs.createEl("input", { type: property.kind === "number" ? "number" : property.kind, attr: {
-              "aria-label": `${property.label} ${i ? "upper bound" : "value"}${index ? ` ${index + 1}` : ""}`,
-              ...(property.kind === "number" ? { min: "0", step: "1", placeholder: "Minutes" } : {})
+              "aria-label": index
+                ? t(i ? "filter.numberedUpperValue" : "filter.numberedValue", { label: propertyLabel, number: index + 1 })
+                : t(i ? "filter.upperValue" : "filter.firstValue", { label: propertyLabel }),
+              ...(property.kind === "number" ? { min: "0", step: "1", placeholder: t("filter.minutes") } : {})
             } });
             input.value = clause.values[i] ?? "";
             input.addEventListener("input", () => { if (!input.validity.valid) return; clause.values[i] = input.value; changed(); });
           }
-          if (property.kind === "number") inputs.createSpan({ text: "Duration in minutes", cls: "tm-filter-hint" });
+          if (property.kind === "number") inputs.createSpan({ text: t("filter.durationHint"), cls: "tm-filter-hint" });
         }
       };
       operator.addEventListener("change", () => { clause.operator = operator.value as Clause["operator"]; clause.values = []; renderValues(); changed(); });

@@ -4,8 +4,8 @@ import { STATUS_LABELS, TASK_STATUSES } from "./task-status";
 import type { NoteHeading } from "./structure";
 import type { Task, TaskGrouping } from "./types";
 
-/** `heading`: a note's heading the column is, which drags to reorder the note's sections. */
-export interface KanbanColumn { title: string; tasks: Task[]; target?: ListDropGroup; alert?: boolean; heading?: NoteHeading }
+/** The title is the stable group key. A note's heading lets its column drag to reorder sections. */
+export interface KanbanColumn { title: string; displayTitle?: string; tasks: Task[]; target?: ListDropGroup; alert?: boolean; heading?: NoteHeading }
 export function kanbanColumns(tasks: Task[], grouping: TaskGrouping): KanbanColumn[] {
   if (grouping === "none") return [{ title: "Tasks", tasks }];
   const property = grouping === "default" ? "section" : grouping;

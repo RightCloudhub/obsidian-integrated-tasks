@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { Platform, setIcon } from "obsidian";
 import type { Task } from "./types";
 import { isStructuralGroup, type ListDropGroup, type ListPlacement } from "./list-drag";
@@ -94,11 +95,13 @@ export class ListDragController {
 
   private clear(): void {
     this.highlighted?.removeAttribute("data-drop-position");
+    this.highlighted?.removeAttribute("data-drop-label");
     this.highlighted = undefined;
   }
   private mark(element: HTMLElement, position: string): void {
     this.clear();
     element.setAttribute("data-drop-position", position);
+    if (position === "child" || position === "outdent") element.setAttribute("data-drop-label", t(position === "child" ? "drag.nest" : "drag.outdent"));
     this.highlighted = element;
   }
   private commit(group?: ListDropGroup, anchor?: Task, placement?: ListPlacement): Promise<void> {
@@ -425,7 +428,7 @@ export class ListDragController {
     this.rows.set(task.id, row);
     this.rowTasks.set(row, task);
     this.rowGroups.set(task.id, group);
-    const handle = primary.createEl("button", { cls: "clickable-icon tm-list-drag-handle", attr: { "aria-label": `Drag ${task.title}`, title: "Drag to reorder; move right to nest under the task above, or left to outdent" } });
+    const handle = primary.createEl("button", { cls: "clickable-icon tm-list-drag-handle", attr: { "aria-label": t("drag.task", { title: task.title }), title: t("drag.reorder") } });
     setIcon(handle, "grip-vertical");
     primary.prepend(handle);
     row.draggable = true;
@@ -609,13 +612,14 @@ export class ListDragController {
         const moving = this.dragStart(task) || [task];
         sidebar = activeTaskDrag();
         if (sidebar) sidebar.height = row.getBoundingClientRect().height;
-        label = moving.length > 1 ? `${moving.length} tasks` : taskTitleLabel(task.title);
+        label = moving.length > 1 ? t("common.taskCount", { count: moving.length }) : taskTitleLabel(task.title);
         const rect = row.getBoundingClientRect();
         sourceRect = rect;
         // Lift: a floating copy of the row, selected-looking, with a count when several tasks move together.
         // It keeps the layout's ancestor styles, including kanban card formatting.
         preview = new LiftedRow(row, origin, { into: row.parentElement ?? doc.body, classes: ["tm-drag-preview", "is-selected"], remove: ["is-dragging"], count: moving.length });
         preview.element.removeAttribute("data-drop-position");
+        preview.element.removeAttribute("data-drop-label");
         doc.body.addClass("tm-list-dragging");
         escapeDrag();
         // The dragged rows' slots close, and the gap opens where the grabbed row was.

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 export interface NoteHeading {
   name: string;
   line: number;
@@ -93,7 +94,7 @@ export function splitDestination(value: string): { path: string; heading?: strin
   const separator = target.indexOf("#");
   const path = (separator < 0 ? target : target.slice(0, separator)).split("|", 1)[0].trim();
   const heading = separator < 0 ? undefined : target.slice(separator + 1).trim() || undefined;
-  if (!path || /[\r\n]/.test(target)) throw new Error("Enter a destination note.");
+  if (!path || /[\r\n]/.test(target)) throw new Error(t("error.destinationRequired"));
   return { path: /\.md$/i.test(path) ? path : `${path}.md`, heading };
 }
 

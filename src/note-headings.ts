@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { scanHeadings, type NoteHeading } from "./structure";
 
 /** A heading as a task view groups by it: its line and name, which must still read so when the note is changed. */
@@ -60,7 +61,7 @@ export function moveSection(content: string, level: number, from: HeadingRef, be
   const sections = headings.filter(heading => heading.level === level);
   const find = (ref: HeadingRef): NoteHeading => {
     const found = sections.find(heading => heading.line === ref.line && heading.name === ref.name);
-    if (!found) throw new Error("The note changed since it was shown. Try again.");
+    if (!found) throw new Error(t("error.noteChanged"));
     return found;
   };
   const source = find(from);

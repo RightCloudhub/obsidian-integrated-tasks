@@ -851,8 +851,8 @@ body.is-mobile .tm-main-view .tm-task-item { -webkit-touch-callout: none; -webki
 .tm-task-row[data-drop-position="after"], .tm-task-row[data-drop-position="outdent"] { box-shadow: inset 0 -2px var(--interactive-accent); }
 .tm-task-row[data-drop-position="child"], .tm-section[data-drop-position="group"], .tm-task-list[data-drop-position="group"] { outline: 2px solid var(--interactive-accent); outline-offset: -2px; background: var(--background-modifier-hover); }
 .tm-task-row[data-drop-position="child"]::after, .tm-task-row[data-drop-position="outdent"]::after { position: absolute; right: 36px; bottom: 0; font-size: 10px; color: var(--text-accent); background: var(--background-primary); padding: 1px 4px; pointer-events: none; }
-.tm-task-row[data-drop-position="child"]::after { content: "Nest inside"; }
-.tm-task-row[data-drop-position="outdent"]::after { content: "Outdent"; }
+.tm-task-row[data-drop-position="child"]::after,
+.tm-task-row[data-drop-position="outdent"]::after { content: attr(data-drop-label); }
 .tm-task-list:empty { min-height: 28px; }
 /* The list above a project's headings takes no space until a drag opens its gap. */
 .tm-task-list.tm-drop-only:empty { min-height: 0; }
@@ -1682,9 +1682,10 @@ body .modal-container .modal.tm-bottom-sheet.is-top::before { top: auto; bottom:
   opacity: .55;
   pointer-events: none;
 }
-.tm-task-item[data-swipe="select"]::before { content: "Select"; justify-content: flex-start; background: var(--color-blue); }
-.tm-task-item[data-swipe="deselect"]::before { content: "Deselect"; justify-content: flex-start; background: var(--color-base-50, var(--text-faint)); }
-.tm-task-item[data-swipe="actions"]::before { content: "Actions"; justify-content: flex-end; background: var(--interactive-accent); }
+.tm-task-item[data-swipe]::before { content: attr(data-swipe-label); }
+.tm-task-item[data-swipe="select"]::before { justify-content: flex-start; background: var(--color-blue); }
+.tm-task-item[data-swipe="deselect"]::before { justify-content: flex-start; background: var(--color-base-50, var(--text-faint)); }
+.tm-task-item[data-swipe="actions"]::before { justify-content: flex-end; background: var(--interactive-accent); }
 .tm-task-item.is-swipe-armed::before { opacity: 1; }
 
 /* Repeats and completion dates */

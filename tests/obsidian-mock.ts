@@ -1,4 +1,5 @@
 export { default as moment } from "moment";
+export const getLanguage = (): string => "en";
 
 // Obsidian ships declarations only; these stand-ins exercise vault writes in Node.
 export class TFile { path = ""; }

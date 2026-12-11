@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+import { viewLabel } from "./i18n/labels";
 import { EditorView } from "@codemirror/view";
 import { ItemView, Keymap, Menu, Notice, setIcon, TFile, TFolder, type TAbstractFile, type WorkspaceLeaf } from "obsidian";
 import type TaskManagerPlugin from "./main";
@@ -12,15 +14,15 @@ import { NavDragController, SIDE_HYSTERESIS_PX, type NavDrag, type NavGap, type 
 export const TASK_NAV_VIEW = "task-manager-navigation";
 
 /** A list in the sidebar, as Things shows its lists: a coloured icon, the name, and (for some) how many tasks are open. */
-interface NavEntry { mode: TaskViewMode; label: string; icon: string; color: string; count?: boolean; griplyIcon?: string }
+interface NavEntry { mode: TaskViewMode; icon: string; color: string; count?: boolean; griplyIcon?: string }
 
 /** The lists, in groups set apart as Things sets its lists apart. */
 const NAV_GROUPS: NavEntry[][] = [
-  [{ mode: "inbox", label: "Inbox", icon: "inbox", color: "blue", count: true }],
+  [{ mode: "inbox", icon: "inbox", color: "blue", count: true }],
   [
-    { mode: "today", label: "Today", icon: "star", griplyIcon: "calendar-x", color: "yellow", count: true },
-    { mode: "upcoming", label: "Upcoming", icon: "calendar-days", color: "red" },
-    { mode: "all", label: "All Tasks", icon: "layers", color: "cyan" }
+    { mode: "today", icon: "star", griplyIcon: "calendar-x", color: "yellow", count: true },
+    { mode: "upcoming", icon: "calendar-days", color: "red" },
+    { mode: "all", icon: "layers", color: "cyan" }
   ]
 ];
 /** The icon and colour a smart list and a tag show, here and wherever else the sidebar's lists are named. */
@@ -37,9 +39,9 @@ export function listGlyph(mode: TaskViewMode, style: TaskManagerSettings["style"
  * heading over its items). */
 type NavSection = "favorites" | "smartLists" | "projects" | "tags" | "files";
 /** The sections below the lists. The Projects heading opens the Projects view; the Tags heading only folds its tags. */
-const NAV_SECTIONS: Array<{ section: "projects" | "tags"; label: string; icon: string; open?: TaskViewMode }> = [
-  { section: "projects", label: "Projects", icon: "square-chart-gantt", open: "projects" },
-  { section: "tags", label: "Tags", icon: "tag" }
+const NAV_SECTIONS: Array<{ section: "projects" | "tags"; icon: string; open?: TaskViewMode }> = [
+  { section: "projects", icon: "square-chart-gantt", open: "projects" },
+  { section: "tags", icon: "tag" }
 ];
 /** The icon a file shows by its kind, as the file explorer would name them. */
 const FILE_ICONS: Record<string, string> = {
@@ -54,10 +56,10 @@ export function canMoveInto(file: TAbstractFile, folder: TFolder): boolean {
 }
 
 /** The file tree's orders, with the names and groups the file explorer gives them. */
-const FILE_SORT_ORDERS: Array<[FileSortOrder, string, string]> = [
-  ["alphabetical", "File name (A to Z)", "name"], ["alphabeticalReverse", "File name (Z to A)", "name"],
-  ["byModifiedTime", "Modified time (new to old)", "modified"], ["byModifiedTimeReverse", "Modified time (old to new)", "modified"],
-  ["byCreatedTime", "Created time (new to old)", "created"], ["byCreatedTimeReverse", "Created time (old to new)", "created"]
+const FILE_SORT_ORDERS: Array<[FileSortOrder, string]> = [
+  ["alphabetical", "name"], ["alphabeticalReverse", "name"],
+  ["byModifiedTime", "modified"], ["byModifiedTimeReverse", "modified"],
+  ["byCreatedTime", "created"], ["byCreatedTimeReverse", "created"]
 ];
 
 /** `files` in `order`, folders first. Folders have no times, so they go by name, backwards only in Z to A. */
@@ -216,7 +218,7 @@ export class TaskNavigationView extends ItemView {
   private toolbarFocus = 0;
   constructor(leaf: WorkspaceLeaf, private readonly plugin: TaskManagerPlugin) { super(leaf); }
   getViewType(): string { return TASK_NAV_VIEW; }
-  getDisplayText(): string { return "Tasks"; }
+  getDisplayText(): string { return t("common.tasks"); }
   getIcon(): string { return "circle-check-big"; }
   getState(): Record<string, unknown> { return { ...super.getState(), openFolders: [...this.openFolders] }; }
   async setState(state: unknown, result: Parameters<ItemView["setState"]>[1]): Promise<void> {
@@ -485,7 +487,7 @@ export class TaskNavigationView extends ItemView {
     container.classList.toggle("tm-density-compact", this.settings.density === "compact");
     container.classList.toggle("tm-style-things", this.settings.style === "things");
     const header = container.createDiv({ cls: "nav-header tm-nav-header" });
-    const toolbar = header.createDiv({ cls: "nav-buttons-container", attr: { role: "toolbar", "aria-label": "Task actions" } });
+    const toolbar = header.createDiv({ cls: "nav-buttons-container", attr: { role: "toolbar", "aria-label": t("navigation.actions") } });
     const buttons: HTMLButtonElement[] = [];
     const rove = (index: number): void => {
       this.toolbarFocus = index;
@@ -510,24 +512,24 @@ export class TaskNavigationView extends ItemView {
       rove(next);
       buttons[next].focus();
     });
-    action("New task", "circle-plus", () => this.plugin.newTask());
-    action("New note", "square-pen", () => this.newNote());
-    const toggle = action("Task mode", "list-checks", async () => {
+    action(t("task.new"), "circle-plus", () => this.plugin.newTask());
+    action(t("navigation.newNote"), "square-pen", () => this.newNote());
+    const toggle = action(t("common.taskMode"), "list-checks", async () => {
       toggle.disabled = true;
       try { await this.plugin.setTaskMode(!this.settings.taskMode); }
       finally { this.render(); }
     });
     toggle.setAttribute("aria-pressed", String(this.settings.taskMode));
-    toggle.setAttribute("title", `Task mode: ${this.settings.taskMode ? "On" : "Off"}`);
+    toggle.setAttribute("title", t("common.taskModeState", { state: t(this.settings.taskMode ? "common.enabled" : "common.disabled") }));
     toggle.classList.toggle("is-active", this.settings.taskMode);
     // Folders and their order belong to the file tree, so they show with it.
     if (this.settings.showFiles) {
-      action("New folder", "folder-plus", () => this.newFolder(this.app.vault.getRoot()));
-      const sort = action("Change sort order", "arrow-up-narrow-wide", () => this.openSortMenu(sort));
+      action(t("navigation.newFolder"), "folder-plus", () => this.newFolder(this.app.vault.getRoot()));
+      const sort = action(t("navigation.sort"), "arrow-up-narrow-wide", () => this.openSortMenu(sort));
     }
     rove(Math.min(this.toolbarFocus, buttons.length - 1));
 
-    const nav = container.createDiv({ cls: "nav-files-container tm-nav-list", attr: { "aria-label": "Task navigation" } });
+    const nav = container.createDiv({ cls: "nav-files-container tm-nav-list", attr: { "aria-label": t("navigation.title") } });
     this.listEl = nav;
     if (this.settings.showFiles || this.settings.favorites?.some(key => /^(file|folder):/.test(key))) {
       this.watchFiles();
@@ -547,7 +549,7 @@ export class TaskNavigationView extends ItemView {
         // The lists keep their places; they drag only into Favorites.
         this.draggable(row, { kind: "list", mode: entry.mode }, `mode:${entry.mode}`);
         // Smart lists, being saved views of all tasks, sit under All Tasks.
-        if (entry.mode !== "all" || !this.folder(row, "smartLists", "smart lists")) continue;
+        if (entry.mode !== "all" || !this.folder(row, "smartLists", t("navigation.smartListsLower"))) continue;
         const children = lists.createDiv({ cls: "tree-item-children nav-folder-children tm-nav-children" });
         const smartLists = this.settings.smartLists;
         // Indented a step under All Tasks, as a subproject is under its parent.
@@ -556,12 +558,13 @@ export class TaskNavigationView extends ItemView {
           item?.setCssProps({ "--tm-nav-depth": "1" });
           if (item) this.draggable(item, { kind: "smartList", id: list.id }, `list:${list.id}`);
         }
-        if (!smartLists.length) children.createDiv({ cls: "tm-nav-empty", text: "No smart lists yet" });
+        if (!smartLists.length) children.createDiv({ cls: "tm-nav-empty", text: t("navigation.emptySmartLists") });
       }
     }
 
-    for (const { section, label, icon, open } of NAV_SECTIONS) {
+    for (const { section, icon, open } of NAV_SECTIONS) {
       if (hidden.has(section)) continue;
+      const label = viewLabel(section);
       const group = nav.createDiv({ cls: "tree-item nav-folder tm-nav-group tm-nav-section" });
       const heading = open
         ? this.item(group, `mode:${open}`, label, this.listActive(open), event => this.plugin.openTaskView({ mode: open }, { newLeaf: Keymap.isModEvent(event) }), { icon, color: "section" })
@@ -596,28 +599,28 @@ export class TaskNavigationView extends ItemView {
           });
           if (folded) hiddenBelow = depth;
         });
-        if (!projects.length) children.createDiv({ cls: "tm-nav-empty", text: "No projects yet" });
+        if (!projects.length) children.createDiv({ cls: "tm-nav-empty", text: t("navigation.emptyProjects") });
       } else {
         const tags = inOrder(this.plugin.index.tagSummaries(), this.settings.navOrder?.tags ?? [], tag => tag.name);
         for (const tag of tags) {
           const row = this.tagRow(children, tag, `tag:${tag.name}`);
           this.draggable(row, { kind: "tag", name: tag.name }, `tag:${tag.name}`);
         }
-        if (!tags.length) children.createDiv({ cls: "tm-nav-empty", text: "No tags yet" });
+        if (!tags.length) children.createDiv({ cls: "tm-nav-empty", text: t("navigation.emptyTags") });
       }
     }
     // The vault's files and folders, below everything else, as the file explorer lists them.
     if (this.settings.showFiles) {
       const group = nav.createDiv({ cls: "tree-item nav-folder tm-nav-group tm-nav-section tm-nav-files" });
       const root = this.app.vault.getRoot();
-      const heading = this.item(group, "files", "Files", false, () => this.toggleSection("files"), { icon: "folder-tree", color: "section", expanded: this.expanded.has("files") });
+      const heading = this.item(group, "files", t("common.files"), false, () => this.toggleSection("files"), { icon: "folder-tree", color: "section", expanded: this.expanded.has("files") });
       heading.addEventListener("contextmenu", event => this.openFileMenu(event, root));
       this.dropZone(heading, { kind: "root" });
-      if (this.folder(heading, "files", "files")) {
+      if (this.folder(heading, "files", t("navigation.filesLower"))) {
         const children = group.createDiv({ cls: "tree-item-children nav-folder-children tm-nav-children" });
         this.filesChildren = children;
         this.renderFolder(children, root, 0, "files");
-        if (!root.children.length) children.createDiv({ cls: "tm-nav-empty", text: "No files yet" });
+        if (!root.children.length) children.createDiv({ cls: "tm-nav-empty", text: t("navigation.emptyFiles") });
       } else group.addClass("is-folded");
     }
     container.scrollTop = scrollTop;
@@ -678,7 +681,7 @@ export class TaskNavigationView extends ItemView {
     const entry = NAV_GROUPS.flat().find(item => item.mode === mode);
     const glyph = projects ? { icon: NAV_SECTIONS[0].icon, color: "muted" } : listGlyph(mode, this.settings.style)!;
     const count = entry?.count ? this.openCount(mode) : undefined;
-    const row = this.item(parent, key, projects ? NAV_SECTIONS[0].label : entry?.label ?? mode, this.listActive(mode),
+    const row = this.item(parent, key, viewLabel(mode), this.listActive(mode),
       event => this.plugin.openTaskView({ mode }, { newLeaf: Keymap.isModEvent(event) }), { ...glyph, count });
     if (mode === "inbox" || mode === "today") this.dropTarget(row, { kind: mode });
     row.addEventListener("contextmenu", event => this.openItemMenu(event, `mode:${mode}`));
@@ -726,11 +729,11 @@ export class TaskNavigationView extends ItemView {
    */
   private renderFavorites(nav: HTMLElement): void {
     const group = nav.createDiv({ cls: "tree-item nav-folder tm-nav-group tm-nav-section tm-nav-favorites" });
-    const heading = this.item(group, "favorites", "Favorites", false, () => this.toggleSection("favorites"), { icon: "star", color: "section", expanded: this.expanded.has("favorites") });
+    const heading = this.item(group, "favorites", t("common.favorites"), false, () => this.toggleSection("favorites"), { icon: "star", color: "section", expanded: this.expanded.has("favorites") });
     // Anything dropped on the heading joins the end of Favorites.
     this.favoritesHeading = heading;
     this.dropZone(heading, { kind: "favorites" });
-    if (!this.folder(heading, "favorites", "favorites")) { group.addClass("is-folded"); return; }
+    if (!this.folder(heading, "favorites", t("navigation.favoritesLower"))) { group.addClass("is-folded"); return; }
     const children = group.createDiv({ cls: "tree-item-children nav-folder-children tm-nav-children" });
     this.favoritesChildren = children;
     let shown = 0;
@@ -750,7 +753,7 @@ export class TaskNavigationView extends ItemView {
       const folder = this.favoriteFolder(key);
       if (folder && this.openFolders.has(folder.path)) this.renderFolder(children, folder, 1, "favorites");
     }
-    if (!shown) this.dropZone(children.createDiv({ cls: "tm-nav-empty", text: "Drag an item here, or right-click it" }), { kind: "favorites" });
+    if (!shown) this.dropZone(children.createDiv({ cls: "tm-nav-empty", text: t("navigation.favoriteHint") }), { kind: "favorites" });
   }
 
   /** Puts `keys` in Favorites, beside `target` (else at the end), taking them from where they were if already there. */
@@ -800,7 +803,7 @@ export class TaskNavigationView extends ItemView {
 
   private favoriteMenuItem(menu: Menu, key: string): void {
     const favorite = this.plugin.isFavorite(key);
-    menu.addItem(entry => entry.setSection("action").setTitle(favorite ? "Remove from favorites" : "Add to favorites").setIcon(favorite ? "star-off" : "star")
+    menu.addItem(entry => entry.setSection("action").setTitle(favorite ? t("common.removeFromFavorites") : t("common.addToFavorites")).setIcon(favorite ? "star-off" : "star")
       .onClick(() => { void this.plugin.toggleFavorite(key).catch(error => new Notice(String(error))); }));
   }
 
@@ -926,12 +929,12 @@ export class TaskNavigationView extends ItemView {
         const heading = element === this.favoritesHeading ? element : undefined;
         return {
           gap: end ? { element: end, where: "end", depth: 0 } : undefined, highlight: heading, moves: dragged?.kind === "favorite",
-          action: "Add to favorites", commit: () => this.addFavorites(favorites, undefined, true)
+          action: t("common.addToFavorites"), commit: () => this.addFavorites(favorites, undefined, true)
         };
       }
       case "favorite":
         if (!favorites.length) return drag.home;
-        return this.beside(element, point, dragged?.kind === "favorite", after => this.addFavorites(favorites, target.key, after), "Add to favorites");
+        return this.beside(element, point, dragged?.kind === "favorite", after => this.addFavorites(favorites, target.key, after), t("common.addToFavorites"));
       case "smartList":
         if (dragged?.kind !== "smartList") return drag.home;
         return this.beside(element, point, true, after => this.saveOrder(() => {
@@ -957,7 +960,7 @@ export class TaskNavigationView extends ItemView {
         if (!moving.length) return drag.home;
         return {
           gap: this.filesChildren ? { element: this.filesChildren, where: "start", depth: 0 } : undefined, highlight: element, moves: true,
-          land: this.filesChildren ? "gap" : "hide", action: "Move into the vault", commit: () => this.whileMoving(() => this.moveInto(moving, root))
+          land: this.filesChildren ? "gap" : "hide", action: t("navigation.moveIntoVault"), commit: () => this.whileMoving(() => this.moveInto(moving, root))
         };
       }
       default:
@@ -1034,7 +1037,7 @@ export class TaskNavigationView extends ItemView {
       catch (cause) {
         this.settings.navOrder = previous;
         this.render();
-        new Notice(cause instanceof Error ? cause.message : "Could not move the project.");
+        new Notice(cause instanceof Error ? cause.message : t("error.moveProject"));
         return;
       }
     }
@@ -1076,7 +1079,7 @@ export class TaskNavigationView extends ItemView {
   /** A chevron at the end of `row` that folds what is under it; `toggle` flips it, and the list is redrawn. */
   private chevron(row: HTMLElement, open: boolean, label: string, key: string, toggle: () => void): void {
     const collapse = row.createEl("button", { cls: "clickable-icon tm-nav-collapse", attr: {
-      "aria-label": `${open ? "Collapse" : "Expand"} ${label}`, "aria-expanded": String(open), "data-tm-nav-key": key
+      "aria-label": t(open ? "navigation.collapseItem" : "navigation.expandItem", { label }), "aria-expanded": String(open), "data-tm-nav-key": key
     } });
     navIcon(collapse, open ? "chevron-down" : "chevron-right");
     collapse.addEventListener("click", () => { toggle(); this.render(); });
@@ -1160,19 +1163,19 @@ export class TaskNavigationView extends ItemView {
     const menu = new Menu();
     const run = (action: () => unknown): void => { void Promise.resolve().then(action).catch(error => new Notice(String(error))); };
     if (file instanceof TFile) {
-      menu.addItem(entry => entry.setSection("open").setTitle("Open in new tab").setIcon("file-plus").onClick(() => run(() => this.app.workspace.getLeaf("tab").openFile(file))));
-      menu.addItem(entry => entry.setSection("open").setTitle("Open to the right").setIcon("separator-vertical").onClick(() => run(() => this.app.workspace.getLeaf("split").openFile(file))));
+      menu.addItem(entry => entry.setSection("open").setTitle(t("navigation.openNewTab")).setIcon("file-plus").onClick(() => run(() => this.app.workspace.getLeaf("tab").openFile(file))));
+      menu.addItem(entry => entry.setSection("open").setTitle(t("navigation.openRight")).setIcon("separator-vertical").onClick(() => run(() => this.app.workspace.getLeaf("split").openFile(file))));
     } else if (file instanceof TFolder) {
-      menu.addItem(entry => entry.setSection("action-primary").setTitle("New note").setIcon("square-pen").onClick(() => run(() => this.newNote(file))));
-      menu.addItem(entry => entry.setSection("action-primary").setTitle("New folder").setIcon("folder-plus").onClick(() => run(() => this.newFolder(file))));
+      menu.addItem(entry => entry.setSection("action-primary").setTitle(t("navigation.newNote")).setIcon("square-pen").onClick(() => run(() => this.newNote(file))));
+      menu.addItem(entry => entry.setSection("action-primary").setTitle(t("navigation.newFolder")).setIcon("folder-plus").onClick(() => run(() => this.newFolder(file))));
     }
     if (!(file instanceof TFolder && file.isRoot())) {
       this.favoriteMenuItem(menu, `${file instanceof TFolder ? "folder" : "file"}:${file.path}`);
-      menu.addItem(entry => entry.setSection("action").setTitle("Rename…").setIcon("pencil").onClick(() => {
+      menu.addItem(entry => entry.setSection("action").setTitle(t("navigation.rename")).setIcon("pencil").onClick(() => {
         this.renaming = { path: file.path, value: file instanceof TFile ? file.basename : file.name, selected: false, scope };
         this.render();
       }));
-      menu.addItem(entry => entry.setSection("danger").setTitle("Delete").setIcon("trash-2").setWarning(true)
+      menu.addItem(entry => entry.setSection("danger").setTitle(t("common.delete")).setIcon("trash-2").setWarning(true)
         .onClick(() => run(() => this.app.fileManager.promptForDeletion(file))));
     }
     this.app.workspace.trigger("file-menu", menu, file, "file-explorer-context-menu", this.leaf);
@@ -1203,11 +1206,11 @@ export class TaskNavigationView extends ItemView {
       await this.plugin.saveSettings();
       this.render();
     };
-    for (const [order, title, section] of FILE_SORT_ORDERS) {
-      menu.addItem(entry => entry.setSection(section).setTitle(title).setChecked(!this.settings.customFileOrder && this.settings.fileSortOrder === order)
+    for (const [order, section] of FILE_SORT_ORDERS) {
+      menu.addItem(entry => entry.setSection(section).setTitle(t(`navigation.sort.${order}`)).setChecked(!this.settings.customFileOrder && this.settings.fileSortOrder === order)
         .onClick(() => choose(() => { this.settings.fileSortOrder = order; this.settings.customFileOrder = false; })));
     }
-    menu.addItem(entry => entry.setSection("custom").setTitle("Custom order").setChecked(this.settings.customFileOrder)
+    menu.addItem(entry => entry.setSection("custom").setTitle(t("navigation.customOrder")).setChecked(this.settings.customFileOrder)
       .onClick(() => choose(() => { this.settings.customFileOrder = true; })));
     const rect = button.getBoundingClientRect();
     menu.showAtPosition({ x: rect.left, y: rect.bottom });
@@ -1286,7 +1289,7 @@ export class TaskNavigationView extends ItemView {
       if (!moving.length) return drag.home;
       return {
         gap: { element, where: "after", depth: target.depth + 1 }, highlight: element, moves: true, land: open ? "gap" : "hide",
-        action: `Move into ${folder.name}`, spring: open ? undefined : () => this.springOpen(element, folder, target.depth, target.scope),
+        action: t("navigation.moveInto", { folder: folder.name }), spring: open ? undefined : () => this.springOpen(element, folder, target.depth, target.scope),
         commit: () => this.whileMoving(() => this.moveInto(moving, folder))
       };
     }
@@ -1311,10 +1314,10 @@ export class TaskNavigationView extends ItemView {
     const destination = anchor.parent;
     const moving = destination ? files.filter(item => item !== anchor && (item.parent === destination || canMoveInto(item, destination))) : [];
     if (!destination || !moving.length) return drag.home;
-    const into = `Move into ${destination.isRoot() ? "the vault" : destination.name}`;
+    const into = t("navigation.moveInto", { folder: destination.isRoot() ? t("navigation.theVault") : destination.name });
     return {
       gap: after ? { element: row, where: "after", depth } : { element: row, where: "before", depth }, moves: true, side: { row, after },
-      action: moving.every(item => item.parent === destination) ? "Move here" : into,
+      action: moving.every(item => item.parent === destination) ? t("navigation.moveHere") : into,
       commit: () => this.whileMoving(() => this.placeFiles(moving, anchor, after))
     };
   }
@@ -1338,7 +1341,7 @@ export class TaskNavigationView extends ItemView {
     if (chevron) {
       navIcon(chevron, "chevron-down");
       chevron.setAttribute("aria-expanded", "true");
-      chevron.setAttribute("aria-label", `Collapse ${folder.name}`);
+      chevron.setAttribute("aria-label", t("navigation.collapseItem", { label: folder.name }));
     }
     this.pendingRender = true;
   }
@@ -1401,7 +1404,7 @@ export class TaskNavigationView extends ItemView {
     const moved: TAbstractFile[] = [];
     for (const file of files) {
       const path = `${folder.isRoot() ? "" : `${folder.path}/`}${file.name}`;
-      if (this.app.vault.getAbstractFileByPath(path)) { new Notice(`“${file.name}” already exists in ${folder.isRoot() ? "the vault" : folder.name}`); continue; }
+      if (this.app.vault.getAbstractFileByPath(path)) { new Notice(t("error.fileAlreadyInFolder", { name: file.name, folder: folder.isRoot() ? t("navigation.theVault") : folder.name })); continue; }
       try { await this.app.fileManager.renameFile(file, path); moved.push(file); }
       catch (error) { new Notice(String(error)); }
     }
@@ -1451,7 +1454,7 @@ export class TaskNavigationView extends ItemView {
     const state = this.renaming;
     const label = row.querySelector(".tm-nav-label");
     if (!state || !label) return;
-    const input = createEl("input", { cls: "tm-nav-rename", attr: { type: "text", "aria-label": `Rename ${file.name}`, spellcheck: "false" } });
+    const input = createEl("input", { cls: "tm-nav-rename", attr: { type: "text", "aria-label": t("navigation.renameItem", { name: file.name }), spellcheck: "false" } });
     input.value = state.value;
     label.replaceWith(input);
     let done = false;
@@ -1464,8 +1467,8 @@ export class TaskNavigationView extends ItemView {
       if (save && name && name !== current) {
         const parent = file.parent;
         const path = `${parent && !parent.isRoot() ? `${parent.path}/` : ""}${name}${file instanceof TFile ? `.${file.extension}` : ""}`;
-        if (/[\\/:]/.test(name)) new Notice("File names can't contain \\, / or :");
-        else if (this.app.vault.getAbstractFileByPath(path)) new Notice(`“${name}” already exists`);
+        if (/[\\/:]/.test(name)) new Notice(t("error.invalidFileName"));
+        else if (this.app.vault.getAbstractFileByPath(path)) new Notice(t("error.itemNameTaken", { name }));
         else void this.app.fileManager.renameFile(file, path).catch(error => new Notice(String(error)));
       }
       this.render();

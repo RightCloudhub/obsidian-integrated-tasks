@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { findInputDate, findInputDeadline, findInputTime, removeSpans } from "./date";
 import { parseTaskInput, parseTaskLine, serializeTask, taskTextRanges, type ParsedTaskLine, type ParsedTokenRange } from "./parser";
 import { indentText, indentWidth as width } from "./task-indentation";
@@ -8,9 +9,9 @@ import type { TaskDraft } from "./types";
 export function parseTaskTreeInput(input: string, destination: string, reference = new Date(), dateFormat?: string, linkDates = true): TaskDraft {
   const lines = input.replace(/\r\n?/g, "\n").split("\n");
   while (lines.length > 1 && !lines[lines.length - 1].trim()) lines.pop();
-  if (/^\s*[-+*]\s+\[[ xX/?-]\]\s*$/.test(lines[0])) throw new Error("Enter a title for the main task.");
+  if (/^\s*[-+*]\s+\[[ xX/?-]\]\s*$/.test(lines[0])) throw new Error(t("error.mainTaskTitle"));
   const first = parseTaskInput(lines[0], reference, dateFormat);
-  if (!first?.title) throw new Error("Enter a title for the main task.");
+  if (!first?.title) throw new Error(t("error.mainTaskTitle"));
   const rootIndent = width(lines[0]);
   const main: TaskDraft = { ...first, indent: 0, destination: first.destination ?? destination };
   const additionalLines: string[] = [];
@@ -19,7 +20,7 @@ export function parseTaskTreeInput(input: string, destination: string, reference
     const line = lines[index];
     if (!line.trim()) { additionalLines.push(""); continue; }
     const indent = width(line) - rootIndent;
-    if (indent < 0) throw new Error(`Line ${index + 1} must not be less indented than the main task.`);
+    if (indent < 0) throw new Error(t("error.taskIndent", { line: index + 1 }));
     const text = line.trimStart();
     const checkbox = /^[-+*]\s+\[[ xX/?-]\](?:\s|$)/.test(text);
     const bullet = /^[-+*]\s+/.test(text);
@@ -28,12 +29,12 @@ export function parseTaskTreeInput(input: string, destination: string, reference
       if (bullet) descriptionIndent = indent;
       continue;
     }
-    if (/^(?:#{1,6}\s|`{3,}|~{3,})/.test(text)) throw new Error(`Line ${index + 1}: enter a task or an indented description bullet.`);
+    if (/^(?:#{1,6}\s|`{3,}|~{3,})/.test(text)) throw new Error(t("error.taskOrBullet", { line: index + 1 }));
     const taskText = checkbox ? text.replace(/^[-+*]/, "-") : text.replace(/^[-+*]\s+/, "");
-    if (/^-\s+\[[ xX/?-]\]\s*$/.test(taskText)) throw new Error(`Enter a task title on line ${index + 1}.`);
+    if (/^-\s+\[[ xX/?-]\]\s*$/.test(taskText)) throw new Error(t("error.lineTaskTitle", { line: index + 1 }));
     const parsed = parseTaskInput(taskText, reference, dateFormat);
-    if (!parsed?.title) throw new Error(`Enter a task title on line ${index + 1}.`);
-    if (parsed.destination && parsed.destination !== main.destination) throw new Error(`Line ${index + 1}: tasks in this batch must use the main task's destination.`);
+    if (!parsed?.title) throw new Error(t("error.lineTaskTitle", { line: index + 1 }));
+    if (parsed.destination && parsed.destination !== main.destination) throw new Error(t("error.batchDestination", { line: index + 1 }));
     additionalLines.push(serializeTask({ ...parsed, indent, destination: main.destination }, dateFormat, linkDates));
     descriptionIndent = undefined;
   }

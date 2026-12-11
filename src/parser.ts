@@ -22,13 +22,20 @@ const REPEAT = /\s(every\s+(?:(?:other|second|third|fourth|\d+(?:st|nd|rd|th)?)\
 const COMPLETED = /(?:^|\s)(?:✓([^\s✓][^✓]*?)|✅\s*(\d{4}-\d{2}-\d{2}))\s*$/;
 const REPEAT_RULE = /^every (?:(other|second|third|fourth|\d+(?:st|nd|rd|th)?) )?(day|week|month|year|sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?$/;
 
+export type RepeatUnit = "day" | "week" | "month" | "year" | "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
+
 /** A normalised `every …` rule (lower case, single spaces), or undefined when it is not one. */
 export function parseRepeatRule(value: string): string | undefined {
   const rule = value.trim().toLowerCase().replace(/\s+/g, " ");
+  return repeatRuleParts(rule) ? rule : undefined;
+}
+
+/** The interval and unit of a normalized rule. */
+export function repeatRuleParts(rule: string): { count: number; unit: RepeatUnit } | undefined {
   const match = REPEAT_RULE.exec(rule);
   if (!match) return undefined;
   const count = match[1] ? ({ other: 2, second: 2, third: 3, fourth: 4 }[match[1]] ?? parseInt(match[1], 10)) : 1;
-  return Number.isInteger(count) && count >= 1 && count <= 1000 ? rule : undefined;
+  return Number.isInteger(count) && count >= 1 && count <= 1000 ? { count, unit: match[2] as RepeatUnit } : undefined;
 }
 
 const REPEAT_WORDS: Record<string, string> = {

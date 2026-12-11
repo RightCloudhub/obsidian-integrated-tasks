@@ -1,6 +1,8 @@
+import { t } from "./i18n";
+import { statusLabel } from "./i18n/labels";
 import { formatTags } from "./task-tags";
 import { formatDuration, repeatLabel } from "./parser";
-import { STATUS_LABELS, statusFromLabel } from "./task-status";
+import { STATUS_LABELS, statusFromLabel, TASK_STATUSES } from "./task-status";
 import { actionDate, todayIso } from "./date";
 import type { FilterOperator, Task, TaskFilter, TaskProperty } from "./types";
 
@@ -17,6 +19,7 @@ export function resolveDateToken(value: string, now = new Date()): string {
   return todayIso(date);
 }
 
+/** The labels here are also accepted as task-query keywords. */
 export const TASK_PROPERTIES: { key: TaskProperty; label: string; kind: "text" | "choice" | "date" | "time" | "number" }[] = [
   { key: "title", label: "Title", kind: "text" },
   { key: "status", label: "Status", kind: "choice" },
@@ -49,15 +52,40 @@ export const NO_PRIORITY = "none";
 /** Priority filter choices: P1–P3, then tasks without one. */
 export const PRIORITY_FILTER_VALUES = ["1", "2", "3", NO_PRIORITY];
 
+/** Use one checkbox for equivalent saved status values, including the legacy "Completed". */
+export function selectedFilterValues(property: TaskProperty, values: readonly string[]): Set<string> {
+  if (property !== "status") return new Set(values);
+  return new Set(values.map(value => {
+    const status = statusFromLabel(value);
+    if (status) return STATUS_LABELS[status];
+    return value.toLowerCase() === "open" ? "Open" : value;
+  }));
+}
+
+/** "Open" spans multiple statuses. Keep it and any unknown saved choices available to clear. */
+export function statusFilterChoices(selected: ReadonlySet<string>): string[] {
+  return [...new Set([...TASK_STATUSES.map(status => STATUS_LABELS[status]), ...selected])];
+}
+
 export function propertyLabel(property: TaskProperty, value: string | number): string {
   if (property === "priority" && String(value).toLowerCase() === NO_PRIORITY) return "No priority";
   return property === "priority" ? `P${value}` : property === "duration" ? formatDuration(Number(value)) : property === "repeat" ? repeatLabel(String(value)) : String(value);
 }
 
+export function filterValueLabel(property: TaskProperty, value: string): string {
+  if (property === "status") {
+    if (value.toLowerCase() === "open") return t("status.open");
+    const status = statusFromLabel(value);
+    return status ? statusLabel(status) : value;
+  }
+  if (property === "priority" && value.toLowerCase() === NO_PRIORITY) return t("common.noPriority");
+  return propertyLabel(property, value);
+}
+
 export function filterOperators(kind: string): [FilterOperator, string][] {
-  const common: [FilterOperator, string][] = [["has", "Has a value"], ["missing", "Doesn't have a value"], ["is", "Is"], ["isNot", "Is not"]];
-  if (kind === "text") common.push(["contains", "Contains"]);
-  if (["date", "time", "number"].includes(kind)) common.push(["before", kind === "number" ? "Less than" : "Before"], ["after", kind === "number" ? "Greater than" : "After"], ["between", "Between (inclusive)"]);
+  const common: [FilterOperator, string][] = [["has", t("filter.has")], ["missing", t("filter.missing")], ["is", t("filter.is")], ["isNot", t("filter.isNot")]];
+  if (kind === "text") common.push(["contains", t("filter.contains")]);
+  if (["date", "time", "number"].includes(kind)) common.push(["before", kind === "number" ? t("filter.less") : t("filter.before")], ["after", kind === "number" ? t("filter.greater") : t("filter.after")], ["between", t("filter.between")]);
   return common;
 }
 

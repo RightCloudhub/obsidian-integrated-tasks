@@ -23,6 +23,8 @@ Works on **desktop and mobile** with **Obsidian 1.7.2 or newer**. Your tasks sta
 
 New tasks go to `Inbox.md` unless you pick another inbox note in settings. Checklists already in your notes appear in **All Tasks** straight away.
 
+The plugin follows Obsidian's language setting at startup. The interface is available in English and Simplified Chinese, with English as the fallback. Calendar dates keep the system's regional format when Obsidian specifies only the matching language. Tasks, frontmatter and `task-query` blocks use the syntax documented below in either language.
+
 ## Tasks are plain Markdown
 
 Every checklist item in your vault is a task. Its properties go at the end of the line, after the title:

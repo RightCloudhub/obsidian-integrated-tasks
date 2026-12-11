@@ -1,3 +1,5 @@
+import { getLocale, t } from "./i18n";
+import { statusLabel } from "./i18n/labels";
 import type { TaskStatus } from "./types";
 
 /** In table order: open statuses first, then the closed ones. */
@@ -5,6 +7,7 @@ export const TASK_STATUSES: readonly TaskStatus[] = ["todo", "doing", "waiting",
 export const OPEN_STATUSES: readonly TaskStatus[] = ["todo", "doing", "waiting"];
 
 export const STATUS_CHARS: Record<TaskStatus, string> = { todo: " ", doing: "/", waiting: "?", done: "x", cancelled: "-" };
+/** Stable status values used by project frontmatter, query filters and drop targets. */
 export const STATUS_LABELS: Record<TaskStatus, string> = { todo: "To do", doing: "In progress", waiting: "Waiting", done: "Done", cancelled: "Cancelled" };
 export const STATUS_ICONS: Record<TaskStatus, string> = { todo: "circle", doing: "circle-dot", waiting: "clock", done: "circle-check", cancelled: "circle-slash" };
 
@@ -40,6 +43,11 @@ export function statusClass(status: TaskStatus): string {
 
 /** A checkbox's accessible name, such as "Complete Call Sam (in progress, priority 1)". */
 export function checkboxLabel(task: { title: string; status: TaskStatus; priority?: number }): string {
-  const notes = [statusClass(task.status) && STATUS_LABELS[task.status].toLowerCase(), task.priority && `priority ${task.priority}`].filter(Boolean);
-  return `Complete ${task.title}${notes.length ? ` (${notes.join(", ")})` : ""}`;
+  const notes = [
+    statusClass(task.status) && statusLabel(task.status).toLocaleLowerCase(getLocale()),
+    task.priority && t("task.priorityNumber", { level: task.priority })
+  ].filter(Boolean);
+  return notes.length
+    ? t("task.completeWithDetails", { title: task.title, details: notes.join(t("common.listSeparator")) })
+    : t("task.completeName", { title: task.title });
 }

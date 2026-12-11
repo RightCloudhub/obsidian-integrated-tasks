@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { isClosedStatus } from "./task-status";
 import type { Project, ProjectTotals, TaskStatus } from "./types";
 
@@ -9,9 +10,9 @@ export function renderProjectProgress(parent: HTMLElement, project: Project, sho
     const percentage = Math.round(ratio * 100);
     const progress = parent.createDiv({ cls: "tm-project-progress", attr: {
         role: "progressbar",
-        "aria-label": `${project.name}: ${completed} of ${total} tasks completed`,
+        "aria-label": t("project.progress", { name: project.name, completed, total }),
         "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(percentage),
-        title: `${percentage}% — ${completed} of ${total} tasks completed`
+        title: t("project.progressPercent", { percentage, completed, total })
     } });
     if (project.color) progress.style.setProperty("--tm-project-color", project.color);
     const circle = progress.createSpan({ cls: "tm-project-progress-circle", attr: { "aria-hidden": "true" } });

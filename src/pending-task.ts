@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { Notice, TFile, type Vault } from "obsidian";
 import type TaskManagerPlugin from "./main";
 import type { BulkTaskPatch } from "./bulk-tasks";
@@ -52,7 +53,7 @@ export async function writePendingTask(plugin: TaskManagerPlugin, pending: Pendi
     await plugin.index.refreshPath(path);
     return plugin.index.tasksForPath(path).find(task => task.line === line);
   } catch (cause) {
-    new Notice(cause instanceof Error ? cause.message : "Could not add the task.");
+    new Notice(cause instanceof Error ? cause.message : t("error.addTask"));
     return undefined;
   }
 }

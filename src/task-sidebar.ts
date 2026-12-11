@@ -1,3 +1,7 @@
+import { t } from "./i18n";
+import { priorityLabel, statusLabel, viewLabel } from "./i18n/labels";
+import { taskGroupLabel } from "./task-group-label";
+import { taskGroupTarget } from "./list-drag";
 import { ItemView, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
 import type TaskManagerPlugin from "./main";
 import { NEW_TASK_ID, TaskMainView, tasksOpenInSidebar } from "./task-view";
@@ -5,19 +9,19 @@ import { noteGroupName, splitDestination } from "./structure";
 import { renderCalendar } from "./calendar-view";
 import { ListDragController } from "./list-drag-view";
 import { activeTaskDrag, markDropZone, onTaskDrag, startTaskDrag, TASK_DRAG_TYPE, type SidebarDrop, type TaskDrag } from "./sidebar-drop";
-import { NEW_TASK_TITLE } from "./task-title";
 import { renderThingsTaskDetails, thingsDeadlineLabel } from "./things-row-details";
 import { calendarDate, rescheduledDraft } from "./calendar";
 import { actionDate, formatDate, todayIso } from "./date";
-import { parseTaskInput, repeatLabel } from "./parser";
+import { parseTaskInput } from "./parser";
+import { repeatDisplayLabel, repeatTooltip } from "./repeat-display";
 import { groupTasks, sortTasks } from "./query";
 import { isRepeatingTask } from "./recurring-task";
 import { draftFromTask, draftFromTitle, draftMatchesTask } from "./task-draft";
 import type { TaskEditorProperty } from "./task-editor";
 import { taskInputRanges } from "./task-input";
 import { deadlineIsDistant, deadlineIsOverdue, editable, renderTaskDetails, taskDeadlineCountdown, taskTimeDurationLabel, taskTimeLabel } from "./task-row-details";
-import { STATUS_ICONS, STATUS_LABELS, TASK_STATUSES, checkboxLabel, statusClass } from "./task-status";
-import { PRIORITY_NAMES, cardNotes, longDate, paintTokens, repeatIcon, type TaskCardDraft } from "./things-task-card";
+import { STATUS_ICONS, TASK_STATUSES, checkboxLabel, statusClass } from "./task-status";
+import { cardNotes, longDate, paintTokens, repeatIcon, type TaskCardDraft } from "./things-task-card";
 import { NoteTaskHost } from "./note-task-host";
 import { createTaskRow, dropEmptyRowParts } from "./task-row";
 import type { OpenEditorState } from "./main";
@@ -27,7 +31,7 @@ import { cloneTaskFilters, UNDATED_FILTERS } from "./task-filters";
 import { listGlyph, navIcon, SMART_LIST_GLYPH, TAG_GLYPH } from "./navigation-view";
 import { activeProjects, renderProjectProgress } from "./project-progress";
 import { openProjectDraftProperty } from "./project-menu";
-import { projectColorValue } from "./project-properties";
+import { projectColorLabel, projectColorValue } from "./project-properties";
 import type { ProjectDraft } from "./project-creator";
 import type { Project, SavedViewOptions, Task, TaskEditorPreset, TaskFilter, TaskGrouping, TaskQuery, TaskSort, TaskStatus } from "./types";
 
@@ -72,7 +76,7 @@ interface IdleView {
   key: string; label: string; query: TaskQuery; sort: TaskSort; descending: boolean; group: Exclude<TaskGrouping, "default"> | "today";
   filters?: readonly TaskFilter[]; pinned?: readonly TaskFilter[]; calendar?: boolean; undated?: boolean; empty?: readonly [string, string];
 }
-const IDLE_VIEWS = [["inbox", "Inbox"], ["today", "Today"], ["upcoming", "Upcoming"], ["all", "All Tasks"]] as const;
+const IDLE_VIEWS = ["inbox", "today", "upcoming", "all"] as const;
 /** Smart Context (see TaskSidebarView.contextView): All Tasks, its View options set for the view or note in front. */
 export const SMART_CONTEXT = "context";
 const sameFilter = (a: TaskFilter, b: TaskFilter): boolean =>
@@ -130,7 +134,7 @@ export class TaskSidebarView extends ItemView {
   }
 
   getViewType(): string { return TASK_SIDEBAR_VIEW; }
-  getDisplayText(): string { return "Task details"; }
+  getDisplayText(): string { return t("common.taskDetails"); }
   getIcon(): string { return "circle-check-big"; }
 
   async onOpen(): Promise<void> {
@@ -271,10 +275,10 @@ export class TaskSidebarView extends ItemView {
   /** A toolbar at the top, as the task navigation's: New task and New project, which with three panes open here. */
   private buildToolbar(container: HTMLElement): void {
     const toolbar = container.createDiv({ cls: "nav-header tm-nav-header tm-sidebar-toolbar" })
-      .createDiv({ cls: "nav-buttons-container", attr: { role: "toolbar", "aria-label": "Task details actions" } });
+      .createDiv({ cls: "nav-buttons-container", attr: { role: "toolbar", "aria-label": t("sidebar.actions") } });
     for (const [label, icon, run] of [
-      ["New task", "circle-plus", () => this.plugin.newTask()],
-      ["New project", "square-chart-gantt", () => this.plugin.openProjectCreator()]
+      [t("task.new"), "circle-plus", () => this.plugin.newTask()],
+      [t("project.new"), "square-chart-gantt", () => this.plugin.openProjectCreator()]
     ] as const) {
       const button = toolbar.createEl("button", { cls: "clickable-icon nav-action-button", attr: { type: "button", "aria-label": label, title: label, "data-tm-focus-key": `sidebar-${label.toLowerCase().replace(" ", "-")}` } });
       navIcon(button, icon);
@@ -446,10 +450,9 @@ export class TaskSidebarView extends ItemView {
       const group = list.grouping !== "default" ? list.grouping : scope?.mode === "today" ? "today" : scope?.mode === "upcoming" ? "date" : "none";
       return { key: `smartList:${list.id}`, label: list.name, query, sort: list.sort, descending: list.descending, group };
     }
-    const view = IDLE_VIEWS.find(([value]) => value === chosen);
-    if (!view) return this.contextView();
-    const [mode, label] = view;
-    return { key: mode, label, query: { mode, showCompleted: false }, sort: "date", descending: false, group: mode === "today" ? "today" : mode === "upcoming" ? "date" : mode === "all" ? "source" : "none" };
+    const mode = IDLE_VIEWS.find(value => value === chosen);
+    if (!mode) return this.contextView();
+    return { key: mode, label: viewLabel(mode), query: { mode, showCompleted: false }, sort: "date", descending: false, group: mode === "today" ? "today" : mode === "upcoming" ? "date" : mode === "all" ? "source" : "none" };
   }
 
   /**
@@ -458,7 +461,7 @@ export class TaskSidebarView extends ItemView {
    * theirs), a project's calendar its Note that project's too and a tag's its Tags that tag; beside a note (task mode off), its Note that note; beside a note's task view (task mode on), by action date.
    */
   private contextView(): IdleView {
-    const base = { label: "Smart Context", query: { mode: "all", showCompleted: false } as TaskQuery, sort: "date" as const, descending: false, group: "source" as const };
+    const base = { label: t("sidebar.smartContext"), query: { mode: "all", showCompleted: false } as TaskQuery, sort: "date" as const, descending: false, group: "source" as const };
     const view = this.taskView();
     const mode = view?.getState().mode;
     // Beside a calendar, the tasks to drag onto its days.
@@ -468,14 +471,14 @@ export class TaskSidebarView extends ItemView {
       const tag = mode !== "tags" ? undefined : typeof state.tag === "string" && state.tag ? state.tag : view.pagePath ? this.plugin.index.tagForPath(view.pagePath) : undefined;
       const pinned: TaskFilter[] = project ? [{ property: "source", operator: "is", values: [project] }] : tag ? [{ property: "tags", operator: "is", values: [tag] }] : [];
       return {
-        ...base, key: "context:upcoming", filters: UNDATED_FILTERS, undated: true, empty: ["calendar-check", "Every task has a date"],
+        ...base, key: "context:upcoming", filters: UNDATED_FILTERS, undated: true, empty: ["calendar-check", t("sidebar.allDated")],
         ...pinned.length ? { pinned } : {}
       };
     }
     if (view && !view.pagePath && mode === "today") return { ...base, key: "context:today", calendar: true };
     if (view?.pagePath) return { ...base, key: "context:page", group: "date" };
     const note = view ? undefined : this.note.noteView()?.file?.path;
-    if (note) return { ...base, key: "context:note", pinned: [{ property: "source", operator: "is", values: [note] }], empty: ["file-text", "No tasks in this note"] };
+    if (note) return { ...base, key: "context:note", pinned: [{ property: "source", operator: "is", values: [note] }], empty: ["file-text", t("sidebar.noTasksInNote")] };
     return { ...base, key: "context:all" };
   }
 
@@ -495,7 +498,7 @@ export class TaskSidebarView extends ItemView {
     // Completed tasks are left out unless a status filter asks for them.
     return {
       sort: own?.sort ?? idle.sort, descending: own ? own.descending : idle.descending, grouping: own?.grouping ?? "default", filters: this.idleFilters(idle), openOnly: true,
-      defaultGroup: idle.group === "today" ? "Overdue and today" : groupingLabel(idle.group)
+      defaultGroup: idle.group === "today" ? t("task.overdueAndToday") : groupingLabel(idle.group)
     };
   }
 
@@ -505,7 +508,7 @@ export class TaskSidebarView extends ItemView {
    */
   private buildIdleHead(container: HTMLElement, idle: IdleView): HTMLElement {
     const head = container.createDiv({ cls: "tm-sidebar-planner-head" });
-    const label = `${idle.label}: choose what shows here when no task is selected`;
+    const label = t("sidebar.idlePickerTitle", { view: idle.label });
     const title = head.createEl("button", { cls: "tm-sidebar-planner-title tm-sidebar-idle-title", attr: { type: "button", "aria-haspopup": "listbox", "aria-label": label, title: label, "data-tm-focus-key": "sidebar-idle-view" } });
     title.createSpan({ text: idle.label });
     setIcon(title.createSpan({ cls: "tm-sidebar-idle-chevron", attr: { "aria-hidden": "true" } }), "chevron-down");
@@ -545,14 +548,14 @@ export class TaskSidebarView extends ItemView {
     const glyph = (color: string): string => `tm-choice-color-${color}`;
     const chosen = this.idleView().key;
     openChoicePopover({
-      anchor, label: "Show when no task is selected", selected: chosen.startsWith("context:") ? SMART_CONTEXT : chosen,
-      input: { placeholder: "Find a list, project or tag", filter: true },
+      anchor, label: t("sidebar.idlePicker"), selected: chosen.startsWith("context:") ? SMART_CONTEXT : chosen,
+      input: { placeholder: t("sidebar.findList"), filter: true },
       choices: [
-        { value: SMART_CONTEXT, label: "Smart Context", icon: "sparkles", cls: glyph("blue") },
-        ...IDLE_VIEWS.map(([value, label]) => {
+        { value: SMART_CONTEXT, label: t("sidebar.smartContext"), icon: "sparkles", cls: glyph("blue") },
+        ...IDLE_VIEWS.map(value => {
           const { icon, color } = listGlyph(value, style)!;
           // Things fills Today's star, as the task sidebar does.
-          return { value, label, icon, cls: `${glyph(color)}${style === "things" && value === "today" ? " is-filled" : ""}` };
+          return { value, label: viewLabel(value), icon, cls: `${glyph(color)}${style === "things" && value === "today" ? " is-filled" : ""}` };
         }),
         ...this.plugin.settings.smartLists.map((list, index) => ({ value: `smartList:${list.id}`, label: list.name, icon: SMART_LIST_GLYPH.icon, cls: glyph(SMART_LIST_GLYPH.color), separated: index === 0 })),
         // A project's progress, in its colour, as the task sidebar draws it.
@@ -567,7 +570,7 @@ export class TaskSidebarView extends ItemView {
         if (value === this.plugin.settings.sidebarIdleView) return;
         this.plugin.settings.sidebarIdleView = value;
         this.listRows = LIST_PAGE;
-        void this.plugin.saveSettings().catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not save the setting."); });
+        void this.plugin.saveSettings().catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.saveSetting")); });
         this.render();
       }
     });
@@ -586,11 +589,11 @@ export class TaskSidebarView extends ItemView {
     if (!tasks.length) {
       // Filters chosen in its View options may be what leaves it empty.
       const filtered = own !== undefined && JSON.stringify(own.filters) !== JSON.stringify(idle.filters ?? []);
-      const [icon, title] = idle.empty ?? ["list-checks", `No tasks in ${idle.label}`];
+      const [icon, title] = idle.empty ?? ["list-checks", t("sidebar.noTasksIn", { view: idle.label })];
       const empty = element.createDiv({ cls: "tm-empty tm-sidebar-empty" });
       setIcon(empty.createDiv({ cls: "tm-empty-icon" }), icon);
       empty.createEl("h3", { text: title });
-      empty.createEl("p", { text: filtered ? "No tasks match the filters." : "Select a task here or in a task view, or put the cursor on a checklist in a note, to see its details here." });
+      empty.createEl("p", { text: filtered ? t("sidebar.noFilterMatch") : t("sidebar.detailsHint") });
       return;
     }
     // Its rows drag to a task view or a sidebar list, as a view's do.
@@ -601,7 +604,7 @@ export class TaskSidebarView extends ItemView {
     const overdue = (task: Task): boolean => (actionDate(task) ?? today) < today;
     // Today's tasks are headed Today only below overdue ones.
     const groups: Array<readonly [string, Task[]]> = grouping === "today"
-      ? shown.some(overdue) ? ([["Overdue", shown.filter(overdue)], ["Today", shown.filter(task => !overdue(task))]] as const).filter(([, group]) => group.length) : [["", shown]]
+      ? shown.some(overdue) ? ([[t("task.overdue"), shown.filter(overdue)], [t("common.today"), shown.filter(task => !overdue(task))]] as const).filter(([, group]) => group.length) : [["", shown]]
       : grouping === "none" ? [["", shown]] : [...groupTasks(shown, grouping, descending && sort === grouping)];
     // A project's headings in the order its note has them, as its page shows them.
     if (grouping === "section" && idle.query.projectPath) {
@@ -610,14 +613,16 @@ export class TaskSidebarView extends ItemView {
     }
     for (const [key, group] of groups) {
       const parent = key ? element.createEl("section", { cls: "tm-section" }) : element;
-      const title = /^\d{4}-\d{2}-\d{2}$/.test(key) ? formatDate(key, this.plugin.dateFormat()) : grouping === "source" ? noteGroupName(key, this.plugin.settings.noteGroupLabel) : key;
+      const baseTitle = /^\d{4}-\d{2}-\d{2}$/.test(key) ? formatDate(key, this.plugin.dateFormat()) : grouping === "source" ? noteGroupName(key, this.plugin.settings.noteGroupLabel) : key;
+      const target = grouping === "today" || grouping === "none" ? undefined : taskGroupTarget(grouping, group[0]);
+      const title = taskGroupLabel(baseTitle, target);
       if (key) parent.createEl("h2", { text: title });
       const list = parent.createDiv({ cls: "tm-task-list", attr: { role: "list", "aria-label": title || idle.label } });
       for (const task of group) this.renderRow(list, task);
     }
     const hidden = tasks.length - this.listRows;
     if (hidden > 0) {
-      const more = element.createEl("button", { cls: "tm-show-more-tasks", text: `Show ${Math.min(LIST_PAGE, hidden)} more (${hidden} hidden)`, attr: { type: "button", "data-tm-focus-key": "sidebar-show-more" } });
+      const more = element.createEl("button", { cls: "tm-show-more-tasks", text: t("view.showMore", { count: Math.min(LIST_PAGE, hidden), hidden }), attr: { type: "button", "data-tm-focus-key": "sidebar-show-more" } });
       more.addEventListener("click", () => { this.listRows += LIST_PAGE; this.render(); });
     }
   }
@@ -750,7 +755,7 @@ export class TaskSidebarView extends ItemView {
     const typed = { ...draft };
     this.saving = this.saving.then(async () => {
       const task = this.liveTask(typed.id, typed.source);
-      if (!task) { new Notice("The task changed in its note, so what you typed wasn't saved."); return; }
+      if (!task) { new Notice(t("error.staleTitle")); return; }
       // A title cleared keeps the task's own.
       const next = draftFromTitle(task, typed.title.trim() ? typed.title : task.title, new Date(), this.plugin.dateFormat());
       const notes = typed.notes.trim() === cardNotes(task.description).trim() ? undefined : typed.notes;
@@ -774,7 +779,7 @@ export class TaskSidebarView extends ItemView {
           if (!this.closed) this.render(true);
         }
       } catch (cause) {
-        new Notice(cause instanceof Error ? cause.message : "Could not save the task.");
+        new Notice(cause instanceof Error ? cause.message : t("error.saveTask"));
       }
     });
     return this.saving;
@@ -809,7 +814,7 @@ export class TaskSidebarView extends ItemView {
 
   /** The shown task's checkbox keeps it selected (completing a recurring task moves its dates); a subtask's just toggles. */
   private toggle(task: Task, completed: boolean, shown: boolean): void {
-    const failed = (cause: unknown): void => { new Notice(cause instanceof Error ? cause.message : "Could not update the task."); };
+    const failed = (cause: unknown): void => { new Notice(cause instanceof Error ? cause.message : t("error.updateTask")); };
     if (!shown) { void this.plugin.store.toggle(task, completed).catch(failed); return; }
     void this.saveDraft();
     // As the task reads once any typing is saved.
@@ -828,7 +833,7 @@ export class TaskSidebarView extends ItemView {
     if (draftMatchesTask(child, draft)) return;
     void this.plugin.store.update(child, { ...draft, sortProperties: true })
       .then(() => this.plugin.index.refreshPath(child.path))
-      .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not rename the subtask."); });
+      .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.renameSubtask")); });
   }
 
   /** Writes a typed subtask after `after` (the last one); its field stays focused for the next. */
@@ -841,7 +846,7 @@ export class TaskSidebarView extends ItemView {
       await this.plugin.store.addSubtask(parent, parsed?.title.trim() ? parsed : { title }, after);
       await this.plugin.index.refreshPath(parent.path);
     } catch (cause) {
-      new Notice(cause instanceof Error ? cause.message : "Could not add the subtask.");
+      new Notice(cause instanceof Error ? cause.message : t("error.addSubtask"));
     }
   }
 
@@ -868,8 +873,8 @@ export class TaskSidebarView extends ItemView {
     const footer = container.createDiv({ cls: "tm-sidebar-footer" });
     const open = footer.createEl("button", { cls: "tm-sidebar-open-note", attr: { type: "button", title: task.path, "data-tm-focus-key": "sidebar-open-note" } });
     setIcon(open.createSpan({ cls: "tm-sidebar-open-note-icon", attr: { "aria-hidden": "true" } }), "file-text");
-    open.createSpan({ text: "Open in note" });
-    open.addEventListener("click", () => void this.openSource(task, true).catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not open the note."); }));
+    open.createSpan({ text: t("common.openInNote") });
+    open.addEventListener("click", () => void this.openSource(task, true).catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.openNote")); }));
   }
 
   /** Typing is saved once focus leaves the title and notes (moving between the two keeps it). */
@@ -905,10 +910,10 @@ export class TaskSidebarView extends ItemView {
     // As in a card: the title is one wrapping line, and what saving reads as a property is marked behind it.
     const titleBox = head.createDiv({ cls: "tm-things-card-title-box" });
     const backdrop = titleBox.createDiv({ cls: "tm-things-card-title-backdrop", attr: { "aria-hidden": "true" } });
-    const title = titleBox.createEl("textarea", { cls: "tm-things-card-title tm-sidebar-title-field", attr: { "aria-label": "Title", placeholder: isNew ? NEW_TASK_TITLE : "Title", rows: "1", "data-tm-focus-key": "sidebar-title" } });
+    const title = titleBox.createEl("textarea", { cls: "tm-things-card-title tm-sidebar-title-field", attr: { "aria-label": t("property.title"), placeholder: t(isNew ? "task.newTodo" : "property.title"), rows: "1", "data-tm-focus-key": "sidebar-title" } });
     title.value = draft.title;
     // Back to what the sidebar shows without a task, as Escape goes (where there is no Escape key, on phones, too).
-    const close = head.createEl("button", { cls: "clickable-icon tm-sidebar-close", attr: { type: "button", "aria-label": "Close", title: "Close (Escape)", "data-tm-focus-key": "sidebar-close" } });
+    const close = head.createEl("button", { cls: "clickable-icon tm-sidebar-close", attr: { type: "button", "aria-label": t("common.close"), title: t("common.closeWithEscape"), "data-tm-focus-key": "sidebar-close" } });
     setIcon(close, "x");
     close.addEventListener("click", () => this.closeDetails());
     const paint = (): void => paintTokens(backdrop, title.value, taskInputRanges(title.value, task.title, now, dateFormat));
@@ -926,7 +931,7 @@ export class TaskSidebarView extends ItemView {
     };
     if (title.value !== task.title) preview();
 
-    const notes = panel.createEl("textarea", { cls: "tm-sidebar-notes", attr: { "aria-label": "Notes", placeholder: "Add notes", rows: "2", "data-tm-focus-key": "sidebar-notes" } });
+    const notes = panel.createEl("textarea", { cls: "tm-sidebar-notes", attr: { "aria-label": t("task.notes"), placeholder: t("task.addNotes"), rows: "2", "data-tm-focus-key": "sidebar-notes" } });
     notes.value = draft.notes;
     const change = (): void => this.typed(task, { title: title.value, notes: notes.value, subtask: this.draft?.subtask });
     title.addEventListener("input", () => {
@@ -964,7 +969,7 @@ export class TaskSidebarView extends ItemView {
     // A new task's subtasks wait until it is written; Create task writes it, as Enter does (and as a new project's button).
     if (!isNew) this.renderSubtasks(panel, task);
     else panel.createDiv({ cls: "tm-sidebar-footer tm-sidebar-create" })
-      .createEl("button", { cls: "mod-cta", text: "Create task", attr: { type: "button", "data-tm-focus-key": "sidebar-task-create" } })
+      .createEl("button", { cls: "mod-cta", text: t("task.create"), attr: { type: "button", "data-tm-focus-key": "sidebar-task-create" } })
       .addEventListener("click", create);
   }
 
@@ -978,7 +983,7 @@ export class TaskSidebarView extends ItemView {
     const task = shown ?? first;
     const now = new Date();
     const today = todayIso(now);
-    const properties = panel.createDiv({ cls: "tm-sidebar-properties", attr: { role: "group", "aria-label": "Properties" } });
+    const properties = panel.createDiv({ cls: "tm-sidebar-properties", attr: { role: "group", "aria-label": t("task.properties") } });
     // The Things style reads like an open Things card: each property a line of its icon and its value, an unset one its
     // name (see styles.css).
     const things = this.plugin.settings.style === "things";
@@ -991,22 +996,22 @@ export class TaskSidebarView extends ItemView {
       label.createSpan({ text: name });
       const value = element.createSpan({ cls: "tm-sidebar-property-value" });
       if (shared) fill(value);
-      else { value.addClass("is-mixed"); value.setText("Mixed"); }
-      if (!value.childElementCount && !value.textContent) { value.addClass("is-empty"); value.setText(things ? name : "None"); }
+      else { value.addClass("is-mixed"); value.setText(t("task.mixed")); }
+      if (!value.childElementCount && !value.textContent) { value.addClass("is-empty"); value.setText(things ? name : t("common.none")); }
       editable(element, `${name}: ${value.textContent}`, `sidebar-${property}`, () => void this.edit(host, tasks, property, element));
     };
     const status = (item: Task) => item.status;
-    row(shares(status) ? STATUS_ICONS[task.status] : "circle-dashed", "Status", "status", status, value => { value.setText(STATUS_LABELS[task.status]); }, `is-status${statusClass(task.status)}`);
+    row(shares(status) ? STATUS_ICONS[task.status] : "circle-dashed", t("property.status"), "status", status, value => { value.setText(statusLabel(task.status)); }, `is-status${statusClass(task.status)}`);
     // In the Things style, as on a card: Today's star, a date's red calendar.
     const isToday = task.scheduledDate === today;
-    row(things && isToday ? "star" : "calendar", "Date", "scheduledDate", item => [item.scheduledDate, item.scheduledTime, item.durationMinutes], value => {
+    row(things && isToday ? "star" : "calendar", t("task.date"), "scheduledDate", item => [item.scheduledDate, item.scheduledTime, item.durationMinutes], value => {
       const time = taskTimeDurationLabel(task.scheduledTime, task.durationMinutes);
-      const day = task.scheduledDate ? isToday ? "Today" : longDate(task.scheduledDate, now) : "";
+      const day = task.scheduledDate ? isToday ? t("common.today") : longDate(task.scheduledDate, now) : "";
       value.setText([day, time].filter(Boolean).join(", "));
       value.toggleClass("is-overdue", !things && Boolean(task.scheduledDate && task.scheduledDate < today && !task.completed));
     }, things && task.scheduledDate ? isToday ? "is-today" : "is-dated" : "");
     const urgent = Boolean(task.deadline && !task.completed && (deadlineIsOverdue(task.deadline, task.deadlineTime, now) || task.deadline === today));
-    row("flag", "Deadline", "deadline", item => [item.deadline, item.deadlineTime], value => {
+    row("flag", t("property.deadline"), "deadline", item => [item.deadline, item.deadlineTime], value => {
       if (!task.deadline) return;
       if (things) {
         value.createSpan({ text: `${longDate(task.deadline, now)}${task.deadlineTime ? `, ${taskTimeLabel(task.deadlineTime)}` : ""}` });
@@ -1018,19 +1023,20 @@ export class TaskSidebarView extends ItemView {
       pill.createSpan({ text: taskDeadlineCountdown(task.deadline, now) });
       value.createSpan({ cls: "tm-sidebar-property-extra", text: `${longDate(task.deadline, now)}${task.deadlineTime ? `, ${taskTimeLabel(task.deadlineTime)}` : ""}` });
     }, things && task.deadline ? `is-deadline${urgent ? " is-urgent" : ""}` : "");
-    row("signal", "Priority", "priority", item => item.priority, value => {
+    row("signal", t("property.priority"), "priority", item => item.priority, value => {
       if (!task.priority) return;
-      if (!things) { value.setText(`P${task.priority} · ${PRIORITY_NAMES[task.priority]}`); return; }
-      value.createSpan({ text: `${PRIORITY_NAMES[task.priority]} priority` });
+      const priority = priorityLabel(task.priority);
+      if (!things) { value.setText(t("task.priorityDisplay", { level: task.priority, priority })); return; }
+      value.createSpan({ text: t("task.priorityNamed", { priority }) });
       value.createSpan({ cls: "tm-sidebar-property-extra", text: `P${task.priority}` });
     }, task.priority ? `is-p${task.priority}` : "");
-    row("folder", "Project", "project", item => item.path, value => {
+    row("folder", t("common.project"), "project", item => item.path, value => {
       const path = destination ? splitDestination(destination).path : task.path;
-      const source = value.createSpan({ cls: "tm-task-source", text: path === this.plugin.settings.inboxPath ? "Inbox" : noteName(path) });
+      const source = value.createSpan({ cls: "tm-task-source", text: path === this.plugin.settings.inboxPath ? t("common.inbox") : noteName(path) });
       const color = this.plugin.index.projectColor(path);
       if (color) source.style.setProperty("--tm-project-color", color);
     });
-    row("tag", "Tags", "tags", item => item.tags ?? [], value => {
+    row("tag", t("property.tags"), "tags", item => item.tags ?? [], value => {
       // The Things style's tags are the card's pills.
       if (things) { for (const tag of task.tags ?? []) value.createSpan({ cls: "tm-things-card-tag", text: tag }); return; }
       for (const tag of task.tags ?? []) {
@@ -1040,8 +1046,8 @@ export class TaskSidebarView extends ItemView {
       }
     });
     // Without a name beside them, the Things style's lines say what they are, as a card's do.
-    row("repeat", "Repeat", "repeat", item => item.repeat, value => {
-      if (task.repeat) value.setText(things ? `Repeats ${repeatLabel(task.repeat).toLowerCase()}` : repeatLabel(task.repeat));
+    row("repeat", t("property.repeat"), "repeat", item => item.repeat, value => {
+      if (task.repeat) value.setText(things ? repeatTooltip(task.repeat) : repeatDisplayLabel(task.repeat));
     });
     return properties;
   }
@@ -1059,17 +1065,17 @@ export class TaskSidebarView extends ItemView {
     const head = panel.createDiv({ cls: "tm-sidebar-head" });
     // In the checkbox's place, an empty progress ring in its colour, as the task sidebar draws a project.
     const ring = head.createDiv({ cls: "tm-sidebar-project-ring" });
-    renderProjectProgress(ring, { name: draft.name.trim() || "New project", path: "", openTasks: 0, completedTasks: 0, color: projectColorValue(draft.color) } as Project, false);
+    renderProjectProgress(ring, { name: draft.name.trim() || t("project.new"), path: "", openTasks: 0, completedTasks: 0, color: projectColorValue(draft.color) } as Project, false);
     const titleBox = head.createDiv({ cls: "tm-things-card-title-box" });
     const backdrop = titleBox.createDiv({ cls: "tm-things-card-title-backdrop", attr: { "aria-hidden": "true" } });
-    const title = titleBox.createEl("textarea", { cls: "tm-things-card-title tm-sidebar-title-field", attr: { "aria-label": "Project name", placeholder: "New project", rows: "1", "data-tm-focus-key": "sidebar-project-name" } });
+    const title = titleBox.createEl("textarea", { cls: "tm-things-card-title tm-sidebar-title-field", attr: { "aria-label": t("project.name"), placeholder: t("project.new"), rows: "1", "data-tm-focus-key": "sidebar-project-name" } });
     title.value = draft.name;
     backdrop.setText(draft.name);
-    const close = head.createEl("button", { cls: "clickable-icon tm-sidebar-close", attr: { type: "button", "aria-label": "Close", title: "Close (Escape)", "data-tm-focus-key": "sidebar-close" } });
+    const close = head.createEl("button", { cls: "clickable-icon tm-sidebar-close", attr: { type: "button", "aria-label": t("common.close"), title: t("common.closeWithEscape"), "data-tm-focus-key": "sidebar-close" } });
     setIcon(close, "x");
     close.addEventListener("click", () => this.closeDetails());
 
-    const properties = panel.createDiv({ cls: "tm-sidebar-properties", attr: { role: "group", "aria-label": "Properties" } });
+    const properties = panel.createDiv({ cls: "tm-sidebar-properties", attr: { role: "group", "aria-label": t("task.properties") } });
     const row = (icon: string, name: string, property: keyof ProjectDraft, fill: (value: HTMLElement) => void, cls = ""): void => {
       const element = properties.createDiv({ cls: `tm-sidebar-property${cls ? ` ${cls}` : ""}` });
       const label = element.createSpan({ cls: "tm-sidebar-property-name" });
@@ -1077,33 +1083,34 @@ export class TaskSidebarView extends ItemView {
       label.createSpan({ text: name });
       const value = element.createSpan({ cls: "tm-sidebar-property-value" });
       fill(value);
-      if (!value.childElementCount && !value.textContent) { value.addClass("is-empty"); value.setText(things ? name : "None"); }
+      if (!value.childElementCount && !value.textContent) { value.addClass("is-empty"); value.setText(things ? name : t("common.none")); }
       editable(element, `${name}: ${value.textContent}`, `sidebar-project-${property}`, () => this.editNewProject(entry, property, element));
     };
     const status = (TASK_STATUSES as readonly string[]).includes(draft.status ?? "") ? draft.status as TaskStatus : undefined;
-    row(status ? STATUS_ICONS[status] : "circle-dashed", "Status", "status", value => { if (status) value.setText(STATUS_LABELS[status]); }, status ? `is-status${statusClass(status)}` : "");
+    row(status ? STATUS_ICONS[status] : "circle-dashed", t("property.status"), "status", value => { if (status) value.setText(statusLabel(status)); }, status ? `is-status${statusClass(status)}` : "");
     const date = (iso: string) => (value: HTMLElement): void => { if (iso) value.setText(longDate(iso, now)); };
-    row("calendar", "Start date", "date", date(draft.date));
-    row("calendar-check", "End date", "endDate", date(draft.endDate));
-    row("flag", "Deadline", "deadline", value => {
+    row("calendar", t("property.startDate"), "date", date(draft.date));
+    row("calendar-check", t("property.endDate"), "endDate", date(draft.endDate));
+    row("flag", t("property.deadline"), "deadline", value => {
       if (!draft.deadline) return;
       value.createSpan({ text: longDate(draft.deadline, now) });
       value.createSpan({ cls: "tm-sidebar-property-extra", text: things ? thingsDeadlineLabel(draft.deadline, now) : taskDeadlineCountdown(draft.deadline, now) });
     });
     const priority = /^[123]$/.test(draft.priority) ? Number(draft.priority) as 1 | 2 | 3 : undefined;
-    row("signal", "Priority", "priority", value => {
+    row("signal", t("property.priority"), "priority", value => {
       if (!priority) return;
-      if (!things) { value.setText(`P${priority} · ${PRIORITY_NAMES[priority]}`); return; }
-      value.createSpan({ text: `${PRIORITY_NAMES[priority]} priority` });
+      const label = priorityLabel(priority);
+      if (!things) { value.setText(t("task.priorityDisplay", { level: priority, priority: label })); return; }
+      value.createSpan({ text: t("task.priorityNamed", { priority: label }) });
       value.createSpan({ cls: "tm-sidebar-property-extra", text: `P${priority}` });
     }, priority ? `is-p${priority}` : "");
-    row("folder-tree", "Parent project", "parent", value => {
+    row("folder-tree", t("property.parent"), "parent", value => {
       if (!draft.parent) return;
       const source = value.createSpan({ cls: "tm-task-source", text: noteName(draft.parent) });
       const color = this.plugin.index.projectColor(draft.parent);
       if (color) source.style.setProperty("--tm-project-color", color);
     });
-    row("tag", "Tags", "tags", value => {
+    row("tag", t("property.tags"), "tags", value => {
       for (const tag of draft.tags.split(/[,\s]+/).map(tag => tag.replace(/^#/, "")).filter(Boolean)) {
         if (things) { value.createSpan({ cls: "tm-things-card-tag", text: tag }); continue; }
         const pill = value.createSpan({ cls: "tm-task-tag" });
@@ -1111,18 +1118,18 @@ export class TaskSidebarView extends ItemView {
         pill.createSpan({ text: tag });
       }
     });
-    row("palette", "Color", "color", value => {
+    row("palette", t("property.color"), "color", value => {
       const color = projectColorValue(draft.color);
       if (!color || !draft.color) return;
       value.createSpan({ cls: "tm-sidebar-project-swatch", attr: { "aria-hidden": "true" } }).style.setProperty("--tm-project-color", color);
-      value.createSpan({ text: draft.color.startsWith("#") ? draft.color : draft.color[0].toUpperCase() + draft.color.slice(1) });
+      value.createSpan({ text: projectColorLabel(draft.color) });
     });
 
-    const description = panel.createEl("textarea", { cls: "tm-sidebar-notes", attr: { "aria-label": "Description", placeholder: "Add description", rows: "2", "data-tm-focus-key": "sidebar-project-description" } });
+    const description = panel.createEl("textarea", { cls: "tm-sidebar-notes", attr: { "aria-label": t("property.description"), placeholder: t("project.addDescription"), rows: "2", "data-tm-focus-key": "sidebar-project-description" } });
     description.value = draft.description ?? "";
     panel.createDiv({ cls: "tm-editor-error tm-sidebar-error", text: entry.error, attr: { role: "alert" } });
     const footer = panel.createDiv({ cls: "tm-sidebar-footer tm-sidebar-create" });
-    const create = footer.createEl("button", { cls: "mod-cta", text: "Create project", attr: { type: "button", "data-tm-focus-key": "sidebar-project-create" } });
+    const create = footer.createEl("button", { cls: "mod-cta", text: t("project.create"), attr: { type: "button", "data-tm-focus-key": "sidebar-project-create" } });
     create.addEventListener("click", () => void this.createNewProject(entry));
 
     // Typing is kept as it goes, without a redraw.
@@ -1191,12 +1198,12 @@ export class TaskSidebarView extends ItemView {
     const head = panel.createDiv({ cls: "tm-sidebar-head" });
     const done = tasks.every(task => task.completed);
     const box = head.createEl("label", { cls: "tm-checkbox-target" });
-    const checkbox = box.createEl("input", { type: "checkbox", cls: "tm-task-checkbox", attr: { "aria-label": done ? `Reopen ${tasks.length} tasks` : `Complete ${tasks.length} tasks`, "data-tm-focus-key": "sidebar-checkbox" } });
+    const checkbox = box.createEl("input", { type: "checkbox", cls: "tm-task-checkbox", attr: { "aria-label": done ? t("task.reopenCount", { count: tasks.length }) : t("task.completeCount", { count: tasks.length }), "data-tm-focus-key": "sidebar-checkbox" } });
     checkbox.checked = done;
     checkbox.indeterminate = !done && tasks.some(task => task.completed);
     checkbox.addEventListener("change", () => host.setTaskStatus(host.getSelectedTasks(), checkbox.checked ? "done" : "todo"));
-    head.createDiv({ cls: "tm-sidebar-selection-name", text: "Multiple tasks" });
-    const close = head.createEl("button", { cls: "clickable-icon tm-sidebar-close", attr: { type: "button", "aria-label": "Close", title: "Close (Escape)", "data-tm-focus-key": "sidebar-close" } });
+    head.createDiv({ cls: "tm-sidebar-selection-name", text: t("sidebar.multipleTasks") });
+    const close = head.createEl("button", { cls: "clickable-icon tm-sidebar-close", attr: { type: "button", "aria-label": t("common.close"), title: t("common.closeWithEscape"), "data-tm-focus-key": "sidebar-close" } });
     setIcon(close, "x");
     close.addEventListener("click", () => this.closeDetails());
     this.renderProperties(panel, host, tasks);
@@ -1205,7 +1212,7 @@ export class TaskSidebarView extends ItemView {
   /** The subtasks: each checks off and renames in place; the last line adds one, and Enter starts the next. */
   private renderSubtasks(panel: HTMLElement, task: Task): void {
     const children = this.children(task);
-    const list = panel.createDiv({ cls: "tm-sidebar-subtasks", attr: { role: "list", "aria-label": "Subtasks" } });
+    const list = panel.createDiv({ cls: "tm-sidebar-subtasks", attr: { role: "list", "aria-label": t("task.subtasks") } });
     for (const child of children) {
       const item = list.createDiv({ cls: `tm-sidebar-subtask${child.completed ? " is-completed" : ""}`, attr: { role: "listitem" } });
       // The Things style's subtasks are a card's checklist: round boxes in the accent colour.
@@ -1213,7 +1220,7 @@ export class TaskSidebarView extends ItemView {
       const box = item.createEl("input", { type: "checkbox", cls, attr: { "aria-label": checkboxLabel(child) } });
       box.checked = child.completed;
       box.addEventListener("change", () => this.toggle(child, box.checked, false));
-      const name = item.createEl("input", { type: "text", cls: "tm-sidebar-subtask-title", attr: { "aria-label": `Subtask: ${child.title}`, "data-tm-focus-key": `sidebar-subtask:${child.id}` } });
+      const name = item.createEl("input", { type: "text", cls: "tm-sidebar-subtask-title", attr: { "aria-label": t("task.subtaskName", { title: child.title }), "data-tm-focus-key": `sidebar-subtask:${child.id}` } });
       name.value = child.title;
       const commit = (): void => {
         const value = name.value.trim();
@@ -1230,7 +1237,7 @@ export class TaskSidebarView extends ItemView {
     const adding = list.createDiv({ cls: "tm-sidebar-subtask is-new" });
     // A dashed checkbox stands where the new subtask's checkbox will be.
     adding.createSpan({ cls: "tm-sidebar-subtask-add", attr: { "aria-hidden": "true" } });
-    const input = adding.createEl("input", { type: "text", cls: "tm-sidebar-subtask-title", attr: { "aria-label": "New subtask", placeholder: "Add subtask", "data-tm-focus-key": "sidebar-subtask-new" } });
+    const input = adding.createEl("input", { type: "text", cls: "tm-sidebar-subtask-title", attr: { "aria-label": t("task.newSubtask"), placeholder: t("task.addSubtask"), "data-tm-focus-key": "sidebar-subtask-new" } });
     input.value = this.draft?.subtask?.text ?? "";
     const keep = (text: string): void => { if (this.draft) this.draft = { ...this.draft, subtask: text ? { text } : undefined }; };
     input.addEventListener("input", () => keep(input.value));

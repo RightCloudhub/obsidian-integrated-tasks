@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { CalendarScope } from "./calendar";
 import { parseDateExpression, parseTimeExpression, todayIso } from "./date";
 import { durationToMinutes } from "./parser";
@@ -65,7 +66,7 @@ function splitValues(text: string): string[] {
 /** Parse one property condition, e.g. `before next friday`, `is not 3`, `has`. */
 function condition(property: typeof TASK_PROPERTIES[number], text: string, context: TaskQueryContext): TaskFilter | string {
   const value = text.trim();
-  if (!value) return `Write a value after "${property.label.toLowerCase()}:", or "has" or "missing".`;
+  if (!value) return t("query.missingValue", { property: property.label.toLowerCase() });
   const lower = value.toLowerCase();
   let operator: FilterOperator = "is";
   let values: string[];
@@ -79,37 +80,37 @@ function condition(property: typeof TASK_PROPERTIES[number], text: string, conte
     values = operator === "before" || operator === "after" ? [match[2]] : operator === "contains" ? [match[2].trim()] : splitValues(match[2]);
   } else values = splitValues(value);
   if ((operator === "before" || operator === "after" || operator === "between") && !["date", "time", "number"].includes(property.kind)) {
-    return `${property.label} can't be compared with "${operator}".`;
+    return t("query.cannotCompare", { property: property.label, operator });
   }
   const converted: string[] = [];
   for (const raw of values) {
     const item = raw.replace(/^#\[\[|^\[\[|\]\]$/g, "").replace(/^#/, "").trim();
     if (property.kind === "date") {
       const date = parseDateExpression(item, context.now, context.dateFormat);
-      if (!date) return `"${raw}" isn't a date I understand. Try a date such as ${todayIso(context.now)}, today, or next friday.`;
+      if (!date) return t("query.invalidDate", { value: raw, date: todayIso(context.now) });
       converted.push(date);
     } else if (property.kind === "time") {
       // Times compare as HH:mm text, so "9:00" or "9am" becomes "09:00".
       const time = parseTimeExpression(item, context.now);
-      if (!time) return `"${raw}" isn't a time. Use a time such as 09:30 or 2pm.`;
+      if (!time) return t("query.invalidTime", { value: raw });
       converted.push(time);
     } else if (property.key === "status") {
       const status = statusFromLabel(item);
       if (status) converted.push(STATUS_LABELS[status]);
       else if (/^(open|not done|incomplete)$/i.test(item)) converted.push("Open");
       else if (/^closed$/i.test(item)) converted.push(STATUS_LABELS.done, STATUS_LABELS.cancelled);
-      else return `Status is open, to do, in progress, waiting, done or cancelled, not "${raw}".`;
+      else return t("query.invalidStatus", { value: raw });
     } else if (property.key === "priority") {
       const priority = /^p?([123])$/i.exec(item)?.[1];
-      if (!priority) return `Priority is 1, 2, or 3, not "${raw}".`;
+      if (!priority) return t("query.invalidPriority", { value: raw });
       converted.push(priority);
     } else if (property.key === "duration") {
       const minutes = /^\d+$/.test(item) ? Number(item) : durationToMinutes(item);
-      if (!minutes) return `"${raw}" isn't a duration. Use minutes or a value such as 1h30m.`;
+      if (!minutes) return t("query.invalidDuration", { value: raw });
       converted.push(String(minutes));
     } else if (property.key === "source") {
       const path = item.toLowerCase() === "this" ? context.sourcePath : context.resolveNote(item);
-      if (!path) return `Can't find the note "${raw}".`;
+      if (!path) return t("query.noteMissing", { value: raw });
       converted.push(path);
     } else converted.push(item);
   }
@@ -125,14 +126,14 @@ export function parseTaskQuery(source: string, context: TaskQueryContext): Parse
     const line = rawLine.replace(/\s+#\s.*$/, "").trim();
     if (!line || /^#(\s|$)/.test(line)) continue;
     const separator = line.indexOf(":");
-    if (separator < 0) { result.errors.push(`Line ${index + 1}: write each option as "name: value", for example "view: today".`); continue; }
+    if (separator < 0) { result.errors.push(t("query.lineSyntax", { line: index + 1 })); continue; }
     const key = line.slice(0, separator).trim().toLowerCase().replace(/\s+/g, " ");
     const value = line.slice(separator + 1).trim();
-    const fail = (message: string): void => { result.errors.push(`Line ${index + 1}: ${message}`); };
+    const fail = (message: string): void => { result.errors.push(t("query.lineError", { line: index + 1, message })); };
     switch (key) {
       case "view": {
         const view = value.toLowerCase() as typeof VIEWS[number];
-        if (!VIEWS.includes(view)) { fail(`"${value}" isn't a view. Use ${VIEWS.join(", ")}.`); break; }
+        if (!VIEWS.includes(view)) { fail(t("query.invalidView", { value, views: VIEWS.join(", ") })); break; }
         result.query.mode = view === "overdue" ? "all" : view;
         if (view === "overdue") result.query.dateFilter = "overdue";
         result.opens = { mode: view === "overdue" ? "today" : view };
@@ -140,7 +141,7 @@ export function parseTaskQuery(source: string, context: TaskQueryContext): Parse
       }
       case "smart list": {
         const list = context.smartLists.find(item => item.name.toLowerCase() === value.toLowerCase());
-        if (!list) { fail(`There's no smart list named "${value}".`); break; }
+        if (!list) { fail(t("query.smartListMissing", { value })); break; }
         filters.push(...list.filters);
         // A list made from a view filters that view's tasks.
         const scope = list.scope;
@@ -154,7 +155,7 @@ export function parseTaskQuery(source: string, context: TaskQueryContext): Parse
       }
       case "project": {
         const path = value.toLowerCase() === "this" ? context.sourcePath : context.resolveNote(value.replace(/^\[\[|\]\]$/g, ""));
-        if (!path) { fail(`Can't find the project "${value}".`); break; }
+        if (!path) { fail(t("query.projectMissing", { value })); break; }
         result.query.mode = "project";
         result.query.projectPath = path;
         break;
@@ -164,14 +165,14 @@ export function parseTaskQuery(source: string, context: TaskQueryContext): Parse
       case "title": result.title = value; break;
       case "limit": {
         const limit = Number(value);
-        if (!Number.isInteger(limit) || limit < 1) fail(`Limit is a whole number, such as 10.`);
+        if (!Number.isInteger(limit) || limit < 1) fail(t("query.limit"));
         else result.limit = limit;
         break;
       }
       case "sort": {
         const [name, direction] = value.toLowerCase().split(/\s+(?=(?:asc|ascending|desc|descending|reverse)$)/);
         const property = name === "date" ? undefined : propertyFor(name);
-        if (name !== "date" && !property) { fail(`Can't sort by "${value}".`); break; }
+        if (name !== "date" && !property) { fail(t("query.invalidSort", { value })); break; }
         result.sort = property?.key ?? "date";
         result.descending = /^(desc|descending|reverse)$/.test(direction ?? "");
         break;
@@ -180,18 +181,18 @@ export function parseTaskQuery(source: string, context: TaskQueryContext): Parse
         // "calendar" opens on this week; "calendar month" (or day, 4 days) on another period, and "calendar month
         // 2026-11-01" (or "calendar next monday") on the period with that date.
         const [, name = "", after = ""] = /^(\S+)\s*(.*)$/.exec(value) ?? [];
-        if (!name) { fail(`Write a layout after "layout:": list, board, or calendar.`); break; }
+        if (!name) { fail(t("query.layoutRequired")); break; }
         const layout = name.toLowerCase() === "kanban" ? "board" : name.toLowerCase();
         let rest = after.trim();
         if (layout !== "list" && layout !== "board" && layout !== "calendar" || (rest && layout !== "calendar")) {
-          fail(`"${value}" isn't a layout. Use list, board, calendar, or calendar with day, 4 days, week or month and a date.`);
+          fail(t("query.invalidLayout", { value }));
           break;
         }
         const scope = CALENDAR_SCOPE[0].exec(rest) ?? CALENDAR_SCOPE[1].exec(rest);
         if (scope) rest = rest.replace(scope[0], "");
         rest = rest.replace(/^(?:on|of|from|at)\s+/i, "").trim();
         const anchor = rest ? parseDateExpression(rest, context.now, context.dateFormat) : undefined;
-        if (rest && !anchor) { fail(`"${rest}" isn't a date I understand. Try a date such as ${todayIso(context.now)}, today, or next friday.`); break; }
+        if (rest && !anchor) { fail(t("query.invalidDate", { value: rest, date: todayIso(context.now) })); break; }
         result.layout = layout;
         if (scope) result.calendarScope = CALENDAR_SCOPES[scope[1].toLowerCase()];
         if (anchor) result.calendarAnchor = anchor;
@@ -200,13 +201,13 @@ export function parseTaskQuery(source: string, context: TaskQueryContext): Parse
       case "group": {
         const name = value.toLowerCase();
         const property = name === "date" || name === "none" ? undefined : propertyFor(name);
-        if (name !== "date" && name !== "none" && !property) { fail(`Can't group by "${value}".`); break; }
+        if (name !== "date" && name !== "none" && !property) { fail(t("query.invalidGroup", { value })); break; }
         result.grouping = property?.key ?? (name as "date" | "none");
         break;
       }
       default: {
         const property = propertyFor(key);
-        if (!property) { fail(`Unknown option "${key}". Options: ${QUERY_KEYS.join(", ")}.`); break; }
+        if (!property) { fail(t("query.unknownOption", { key, options: QUERY_KEYS.join(", ") })); break; }
         const filter = condition(property, value, context);
         if (typeof filter === "string") fail(filter); else filters.push(filter);
       }

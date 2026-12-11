@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { Modal, Notice, TFile, type App } from "obsidian";
 import type TaskManagerPlugin from "./main";
 import { convertTasksNote, skipLabel, type TasksImportOptions, type TasksImportSkip } from "./tasks-import";
@@ -29,13 +30,13 @@ export class TasksImportModal extends Modal {
 
   onOpen(): void {
     this.modalEl.addClass("tm-import-modal");
-    this.titleEl.setText("Import from the Tasks plugin");
+    this.titleEl.setText(t("settings.importTasks"));
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("p", { text: "Convert tasks written for the Tasks plugin, with emoji such as 📅 and ⏳ or fields such as [due:: …], into this plugin's format. You can undo the import afterwards." });
+    contentEl.createEl("p", { text: t("import.help") });
 
     const scope = contentEl.createEl("fieldset", { cls: "tm-import-scope" });
-    scope.createEl("legend", { text: "Notes to convert" });
+    scope.createEl("legend", { text: t("import.noteScope") });
     const choice = (value: "all" | "current", label: string): void => {
       const row = scope.createEl("label");
       const input = row.createEl("input", { type: "radio", attr: { name: "tm-import-scope", value } });
@@ -43,8 +44,8 @@ export class TasksImportModal extends Modal {
       row.appendText(` ${label}`);
       input.addEventListener("change", () => { if (input.checked) { this.noteScope = value; void this.preview(); } });
     };
-    choice("all", "All notes");
-    if (this.currentFile) choice("current", `Current note (${this.currentFile.basename})`);
+    choice("all", t("import.allNotes"));
+    if (this.currentFile) choice("current", t("import.currentNote", { note: this.currentFile.basename }));
 
     const option = (label: string, key: "convertTags" | "dropCreatedDates", hint: string): void => {
       const row = contentEl.createEl("label", { cls: "tm-import-option" });
@@ -54,19 +55,19 @@ export class TasksImportModal extends Modal {
       row.createDiv({ cls: "setting-item-description", text: hint });
       input.addEventListener("change", () => { this.options[key] = input.checked; void this.preview(); });
     };
-    option("Convert #tags", "convertTags", "Make #tags on tasks this plugin's task tags, moved to the end of each task and written in the Tag format.");
-    option("Remove created dates (➕)", "dropCreatedDates", "This plugin doesn't use created dates. Turn this off to keep them as text.");
+    option(t("import.convertTags"), "convertTags", t("import.convertTagsHelp"));
+    option(t("import.removeCreatedDates"), "dropCreatedDates", t("import.removeCreatedDatesHelp"));
 
     const filterRow = contentEl.createEl("label", { cls: "tm-import-option" });
-    filterRow.appendText("Global filter to remove ");
-    const filter = filterRow.createEl("input", { type: "text", attr: { placeholder: "#task", "aria-label": "Global filter to remove" } });
-    filterRow.createDiv({ cls: "setting-item-description", text: "If you used a Tasks global filter, such as #task, it is removed from converted tasks." });
+    filterRow.appendText(`${t("import.globalFilter")} `);
+    const filter = filterRow.createEl("input", { type: "text", attr: { placeholder: "#task", "aria-label": t("import.globalFilter") } });
+    filterRow.createDiv({ cls: "setting-item-description", text: t("import.globalFilterHelp") });
     filter.addEventListener("change", () => { this.options.globalFilter = filter.value.trim() || undefined; void this.preview(); });
 
     this.summary = contentEl.createDiv({ cls: "tm-import-summary", attr: { "aria-live": "polite" } });
     const buttons = contentEl.createDiv({ cls: "modal-button-container" });
-    buttons.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
-    this.convertButton = buttons.createEl("button", { cls: "mod-cta", text: "Convert" });
+    buttons.createEl("button", { text: t("common.cancel") }).addEventListener("click", () => this.close());
+    this.convertButton = buttons.createEl("button", { cls: "mod-cta", text: t("import.convert") });
     this.convertButton.addEventListener("click", () => void this.convert());
 
     void tasksPluginGlobalFilter(this.app).then(found => {
@@ -91,7 +92,7 @@ export class TasksImportModal extends Modal {
   private async preview(): Promise<void> {
     const generation = ++this.generation;
     this.convertButton.disabled = true;
-    this.summary.setText("Looking for Tasks plugin tasks…");
+    this.summary.setText(t("import.scanning"));
     const options = this.importOptions();
     const changed: TFile[] = [];
     const skips = new Map<TasksImportSkip, number>();
@@ -110,20 +111,21 @@ export class TasksImportModal extends Modal {
     this.changed = changed;
     this.converted = converted;
     this.summary.empty();
+    const tasks = t("common.taskCount", { count: converted });
     this.summary.createEl("p", { cls: "tm-import-count", text: converted
-      ? `${converted} ${converted === 1 ? "task" : "tasks"} in ${changed.length} ${changed.length === 1 ? "note" : "notes"} will be converted.`
-      : "No Tasks plugin tasks to convert." });
+      ? t("import.preview", { tasks, notes: t("common.noteCount", { count: changed.length }) })
+      : t("import.empty") });
     if (examples.length) {
-      const list = this.summary.createEl("ul", { cls: "tm-import-examples", attr: { "aria-label": "Examples" } });
+      const list = this.summary.createEl("ul", { cls: "tm-import-examples", attr: { "aria-label": t("import.examples") } });
       for (const { before, after } of examples) {
         const item = list.createEl("li");
         item.createEl("code", { text: before.trim() });
-        item.createSpan({ text: " → ", attr: { "aria-label": "becomes" } });
+        item.createSpan({ text: " → ", attr: { "aria-label": t("import.becomes") } });
         item.createEl("code", { text: after.trim() });
       }
     }
     for (const [skip, count] of skips) this.summary.createEl("p", { cls: "tm-import-skip", text: skipLabel(skip, count) });
-    this.convertButton.setText(converted ? `Convert ${converted} ${converted === 1 ? "task" : "tasks"}` : "Convert");
+    this.convertButton.setText(converted ? t("import.convertCount", { tasks }) : t("import.convert"));
     this.convertButton.disabled = !converted;
   }
 
@@ -134,11 +136,11 @@ export class TasksImportModal extends Modal {
     const count = this.converted;
     try {
       const paths = await this.plugin.store.rewriteNotes(this.changed, content => convertTasksNote(content, options).content,
-        `Imported ${count} ${count === 1 ? "task" : "tasks"} from the Tasks plugin`);
+        t("import.imported", { tasks: t("common.taskCount", { count }) }));
       for (const path of paths) await this.plugin.index.refreshPath(path);
       this.close();
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : "Could not import the tasks.");
+      new Notice(error instanceof Error ? error.message : t("error.importTasks"));
       this.convertButton.disabled = false;
     }
   }

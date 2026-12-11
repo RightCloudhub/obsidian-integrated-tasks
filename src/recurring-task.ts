@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { parseYaml, type App, TFile } from "obsidian";
 import { addDays, daysBetween } from "./calendar";
 import { formatDate, formatLocalDate, todayIso } from "./date";
@@ -27,7 +28,7 @@ export function recurringFile(app: App, task: Task): TFile | undefined {
         const all: unknown[] = [...frontmatterTags, ...(cache?.tags ?? []).map(tag => tag.tag)];
         if (all.some(tag => String(tag).replace(/^#/, "") === "recurring-task")) files.set(file.path, file);
     }
-    if (files.size > 1) throw new Error("A task must link to only one recurring-task note.");
+    if (files.size > 1) throw new Error(t("error.onlyOneRecurringNote"));
     return [...files.values()][0];
 }
 
@@ -50,7 +51,7 @@ const monthEndAnchor = (date: string): string | undefined => {
  * a deadline repeats from its deadline, so completing it never adds a scheduled date.
  */
 export function advanceInlineRepeat(task: Pick<Task, "repeat" | "scheduledDate" | "deadline">, today = todayIso()): Pick<Task, "scheduledDate" | "deadline"> {
-    if (!task.repeat) throw new Error("Task has no repeat rule.");
+    if (!task.repeat) throw new Error(t("error.noRepeatRule"));
     const rules = repeatRuleList(task.repeat);
     if (!task.scheduledDate && task.deadline) return { scheduledDate: undefined, deadline: nextRepeatDate(rules, task.deadline, monthEndAnchor(task.deadline)) };
     const from = task.scheduledDate ?? today;
@@ -67,7 +68,7 @@ export function repeatRules(content: string): string[] {
     const parsed = frontmatter(content);
     const repeat: unknown = parsed && typeof parsed === "object" && "repeat" in parsed ? parsed.repeat : undefined;
     const rules: unknown[] = Array.isArray(repeat) ? repeat : [repeat];
-    if (!rules.length || rules.some(rule => typeof rule !== "string" || !rule.trim())) throw new Error("Recurring task needs a repeat property containing text or a list of rules.");
+    if (!rules.length || rules.some(rule => typeof rule !== "string" || !rule.trim())) throw new Error(t("error.repeatProperty"));
     return rules as string[];
 }
 
@@ -84,9 +85,9 @@ export function storedRepeatAnchor(content: string): string | undefined {
 function parseRule(raw: string): { count: number; unit: string } {
     const rule = raw.trim().toLowerCase().replace(/\s+/g, " ");
     const match = /^(?:every )?(?:(other|second|third|fourth|\d+(?:st|nd|rd|th)?) )?(day|week|month|year|sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?$/.exec(rule);
-    if (!match) throw new Error(`Unsupported repeat rule: ${raw}`);
+    if (!match) throw new Error(t("error.unsupportedRepeat", { rule: raw }));
     const count = match[1] ? ({ other: 2, second: 2, third: 3, fourth: 4 }[match[1]] ?? parseInt(match[1], 10)) : 1;
-    if (!Number.isInteger(count) || count < 1 || count > 1000) throw new Error(`Invalid repeat interval: ${raw}`);
+    if (!Number.isInteger(count) || count < 1 || count > 1000) throw new Error(t("error.invalidRepeatInterval", { rule: raw }));
     return { count, unit: match[2] };
 }
 
@@ -113,8 +114,8 @@ export function repeatAnchor(rules: string[], scheduled: string, stored?: string
 export function nextRepeatDate(rules: string[], scheduled: string, anchor?: string): string {
     const [year, month, day] = scheduled.split("-").map(Number);
     const base = new Date(year, month - 1, day, 12);
-    if (formatLocalDate(base) !== scheduled) throw new Error("Recurring task needs a valid scheduled date.");
-    if (!rules.length) throw new Error("Recurring task needs at least one repeat rule.");
+    if (formatLocalDate(base) !== scheduled) throw new Error(t("error.recurringDate"));
+    if (!rules.length) throw new Error(t("error.recurringRule"));
     const dates = rules.map(raw => {
         const { count, unit } = parseRule(raw);
         const next = new Date(base);
@@ -152,7 +153,7 @@ export function advanceRecurringTask(content: string, task: Task, next: string, 
     const parsed = parseTaskLine(raw, new Date(), dateFormat, false, ranges);
     // A time written apart from its date ("[[2026-10-05]] p1 09:00") is a range of its own; the date is the leftmost.
     const scheduled = ranges.filter(range => range.kind === "scheduledDate").sort((a, b) => a.from - b.from)[0];
-    if (!parsed || parsed.completed || !scheduled || !parsed.scheduledDate) throw new Error("Select an open recurring task with a scheduled date.");
+    if (!parsed || parsed.completed || !scheduled || !parsed.scheduledDate) throw new Error(t("error.selectRecurring"));
     const edits = [{ range: scheduled, text: redate(raw.slice(scheduled.from, scheduled.to), next, dateFormat) }];
     const deadline = ranges.find(range => range.kind === "deadline");
     if (deadline && parsed.deadline) {

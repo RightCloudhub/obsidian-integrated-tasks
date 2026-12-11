@@ -1,11 +1,13 @@
+import { statusLabel } from "./i18n/labels";
+import { t } from "./i18n";
 import { Notice } from "obsidian";
 import type TaskManagerPlugin from "./main";
 import type { BulkTaskPatch } from "./bulk-tasks";
-import { openChoicePopover, PRIORITY_CHOICES, projectChoices, repeatChoices, REPEAT_INPUT, type Choice, type ChoiceInput } from "./choice-popover";
+import { openChoicePopover, priorityChoices, projectChoices, repeatChoices, repeatInput, type Choice, type ChoiceInput } from "./choice-popover";
 import { openDatePopover } from "./date-popover";
 import type { TaskEditorProperty } from "./task-editor";
 import { openTagsPopover } from "./task-menu";
-import { STATUS_ICONS, STATUS_LABELS, TASK_STATUSES } from "./task-status";
+import { STATUS_ICONS, TASK_STATUSES } from "./task-status";
 import type { Task, TaskStatus } from "./types";
 
 /** What the property popovers write through: a task view, or the Task Details sidebar beside a note. */
@@ -77,7 +79,7 @@ export class TaskPropertyEditors {
     const shared = tasks.every(task => task.priority === first.priority);
     openChoicePopover({
       // P, which opens the list, moves on to the next priority; Enter or a click sets it.
-      anchor, beside, label: "Priority", choices: PRIORITY_CHOICES, cycleKey: "p", selected: shared ? String(first.priority ?? "") : undefined,
+      anchor, beside, label: t("property.priority"), choices: priorityChoices(), cycleKey: "p", selected: shared ? String(first.priority ?? "") : undefined,
       choose: value => {
         const priority = value ? Number(value) as Task["priority"] : undefined;
         const changed = tasks.filter(task => task.priority !== priority);
@@ -94,10 +96,10 @@ export class TaskPropertyEditors {
     const move = (path: string): void => {
       done?.();
       const moving = tasks.filter(task => pathOf(task) !== path);
-      if (moving.length) void this.host.updateTasks(moving, { destination: path }, "Could not move the task.", { moveTo: path });
+      if (moving.length) void this.host.updateTasks(moving, { destination: path }, t("error.moveTask"), { moveTo: path });
     };
     openChoicePopover({
-      anchor, beside, label: "Move to project", choices: this.projectChoices(current), selected: current,
+      anchor, beside, label: t("task.moveToProject"), choices: this.projectChoices(current), selected: current,
       input: this.projectSearch(path => move(path)), choose: move
     });
   }
@@ -105,14 +107,14 @@ export class TaskPropertyEditors {
   /** Searches the projects; typed text that names none can become a new project, which `use` then receives. */
   projectSearch(use: (path: string) => void): ChoiceInput {
     return {
-      placeholder: "Find or create a project", filter: true,
+      placeholder: t("project.findOrCreate"), filter: true,
       create: {
-        label: text => `Create project “${text}”`, icon: "folder-plus",
+        label: text => t("project.createNamed", { name: text }), icon: "folder-plus",
         run: text => {
           this.plugin.createProjectNote({ name: text }).then(path => {
-            new Notice(`Created project ${text}`);
+            new Notice(t("notice.projectCreated", { name: text }));
             use(path);
-          }).catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not create the project."); });
+          }).catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.createProject")); });
         }
       }
     };
@@ -151,7 +153,7 @@ export class TaskPropertyEditors {
   repeat(tasks: Task[], anchor: HTMLElement, beside = false, done?: () => void): void {
     const current = tasks.every(task => task.repeat === tasks[0].repeat) ? tasks[0].repeat ?? "" : undefined;
     openChoicePopover({
-      anchor, beside, label: "Repeat", choices: repeatChoices(current), selected: current, input: REPEAT_INPUT,
+      anchor, beside, label: t("property.repeat"), choices: repeatChoices(current), selected: current, input: repeatInput(),
       choose: value => {
         done?.();
         const repeat = value || undefined;
@@ -165,8 +167,8 @@ export class TaskPropertyEditors {
     const current = tasks.every(item => item.status === tasks[0].status) ? tasks[0].status : undefined;
     openChoicePopover({
       // S, which opens the list, moves on to the next status; Enter or a click sets it.
-      anchor, beside, label: "Status", selected: current, cycleKey: "s",
-      choices: TASK_STATUSES.map(status => ({ value: status, label: STATUS_LABELS[status], icon: STATUS_ICONS[status] })),
+      anchor, beside, label: t("property.status"), selected: current, cycleKey: "s",
+      choices: TASK_STATUSES.map(status => ({ value: status, label: statusLabel(status), icon: STATUS_ICONS[status] })),
       choose: value => { done?.(); this.host.setStatus(task, value as TaskStatus, tasks); }
     });
   }

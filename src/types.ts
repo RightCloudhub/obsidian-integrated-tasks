@@ -60,7 +60,8 @@ export interface Project extends ProjectProperties {
 
 export interface ProjectTotals { open: number; completed: number }
 
-export type TaskViewMode = "inbox" | "today" | "upcoming" | "all" | "projects" | "tags" | "smartLists";
+export const TASK_VIEW_MODES = ["inbox", "today", "upcoming", "all", "projects", "tags", "smartLists"] as const;
+export type TaskViewMode = typeof TASK_VIEW_MODES[number];
 
 export interface TaskViewState {
   smartListId?: string;

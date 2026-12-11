@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { parseIgnoreList } from "./ignore";
 import { DEFAULT_COMPLETED_SECTION, completedSectionName } from "./structure";
 import { Notice, PluginSettingTab, Setting, type App, type SettingDefinitionRender } from "obsidian";
@@ -8,8 +9,16 @@ import type { SidebarSection } from "./types";
  * The settings page's groups, in order: where tasks go, how they are written in notes, which are left out, how views
  * look, what the task sidebar lists, the calendar's colors, and the Tasks plugin import.
  */
-export const SETTING_GROUPS = ["General", "How tasks are written", "Ignored tasks", "Appearance", "Task sidebar", "Calendar", "Import"] as const;
-type SettingGroup = typeof SETTING_GROUPS[number];
+const SETTING_GROUPS = {
+  general: "settings.general",
+  writing: "settings.writing",
+  ignored: "settings.ignored",
+  appearance: "settings.appearance",
+  taskSidebar: "settings.taskSidebar",
+  calendar: "common.calendar",
+  import: "settings.import",
+} as const;
+type SettingGroup = keyof typeof SETTING_GROUPS;
 
 /** Text settings apply once typing pauses, so each keystroke does not save and re-index the vault. */
 export const TEXT_SETTING_DELAY_MS = 500;
@@ -55,11 +64,11 @@ export class TaskManagerSettingTab extends PluginSettingTab {
 
   getSettingDefinitions() {
     const rows = this.getSettingRows();
-    return SETTING_GROUPS.map(heading => ({
+    return Object.entries(SETTING_GROUPS).map(([section, label]) => ({
       type: "group" as const,
-      heading,
+      heading: t(label),
       cls: "tm-settings-section",
-      items: rows.filter(row => row.section === heading).map(row => ({
+      items: rows.filter(row => row.section === section).map(row => ({
         name: row.name,
         desc: row.desc,
         render: (setting: Setting) => {
@@ -73,43 +82,43 @@ export class TaskManagerSettingTab extends PluginSettingTab {
   private getSettingRows() {
     return [
       {
-        section: "General",
-        name: "Inbox note",
-        desc: "The note where quick-created tasks are saved.",
+        section: "general",
+        name: t("settings.inboxNote"),
+        desc: t("settings.inboxNoteDesc"),
         render: (setting: Setting) => this.renderInboxSetting(setting)
       },
       {
-        section: "General",
-        name: "New project location",
-        desc: "The folder where new projects are created, such as Projects. Leave empty for the vault root.",
+        section: "general",
+        name: t("settings.projectFolder"),
+        desc: t("settings.projectFolderDesc"),
         render: (setting: Setting) => { setting.addText(text => text
-          .setPlaceholder("Vault root")
+          .setPlaceholder(t("common.vaultRoot"))
           .setValue(this.plugin.settings.projectFolder)
           .onChange(value => this.applySoon("projectFolder", () => this.plugin.setProjectFolder(value)))); }
       },
       {
-        section: "General",
-        name: "Move converted notes to the project location",
-        desc: "When the Convert to project command turns a note into a project, also move the note to the new project location.",
+        section: "general",
+        name: t("settings.moveProjects"),
+        desc: t("settings.moveProjectsDesc"),
         render: (setting: Setting) => { setting.addToggle(toggle => toggle.setValue(this.plugin.settings.moveConvertedProjects).onChange(async value => {
           this.plugin.settings.moveConvertedProjects = value;
           await this.plugin.saveSettings();
         })); }
       },
       {
-        section: "General",
-        name: "New task position",
-        desc: "Insert added or moved tasks at the top or bottom of the first checklist in the destination file or heading. If there is no checklist, insert at the start of the scope.",
+        section: "general",
+        name: t("settings.newTaskPosition"),
+        desc: t("settings.newTaskPositionDesc"),
         render: (setting: Setting) => this.renderPositionSetting(setting)
       },
       {
-        section: "General",
-        name: "Completed tasks",
-        desc: "Where a task goes in its note when you complete it: it stays where it is, moves below the other tasks in its list, or moves to the completed tasks section. Reopening a moved task puts it back at the top of its list, or of the section it came from.",
+        section: "general",
+        name: t("settings.completedTasks"),
+        desc: t("settings.completedTasksDesc"),
         render: (setting: Setting) => { setting.addDropdown(dropdown => dropdown
-          .addOption("keep", "Keep in place")
-          .addOption("bottom", "Move to the bottom of the list")
-          .addOption("section", "Move to the completed tasks section")
+          .addOption("keep", t("settings.keepCompleted"))
+          .addOption("bottom", t("settings.moveCompletedBottom"))
+          .addOption("section", t("settings.moveCompletedSection"))
           .setValue(this.plugin.settings.completedPlacement)
           .onChange(async value => {
             this.plugin.settings.completedPlacement = value === "bottom" || value === "section" ? value : "keep";
@@ -117,9 +126,9 @@ export class TaskManagerSettingTab extends PluginSettingTab {
           })); }
       },
       {
-        section: "General",
-        name: "Completed tasks section",
-        desc: "The heading completed tasks move under when Completed tasks is set to the section, such as Task Log. It is added at the end of the note when missing, at the section heading level, with a heading below it for each section the tasks came from.",
+        section: "general",
+        name: t("settings.completedSection"),
+        desc: t("settings.completedSectionDesc"),
         render: (setting: Setting) => { setting.addText(text => text
           .setPlaceholder(DEFAULT_COMPLETED_SECTION)
           .setValue(this.plugin.settings.completedSection)
@@ -129,36 +138,36 @@ export class TaskManagerSettingTab extends PluginSettingTab {
           }))); }
       },
       {
-        section: "General",
-        name: "Section heading level",
-        desc: "Headings at this level become sections and task destinations. Default: Heading 1.",
+        section: "general",
+        name: t("settings.sectionHeadingLevel"),
+        desc: t("settings.sectionHeadingLevelDesc"),
         render: (setting: Setting) => { setting.addDropdown(dropdown => {
-          for (let level = 1; level <= 6; level++) dropdown.addOption(String(level), `Heading ${level}`);
+          for (let level = 1; level <= 6; level++) dropdown.addOption(String(level), t("settings.headingLevel", { level }));
           dropdown.setValue(String(this.plugin.settings.sectionHeadingLevel))
             .onChange(value => this.plugin.setSectionHeadingLevel(Number(value)));
         }); }
       },
       {
-        section: "General",
-        name: "Task mode",
-        desc: "Open project notes in task view across all tabs. Turning this off restores their Markdown views.",
+        section: "general",
+        name: t("common.taskMode"),
+        desc: t("settings.taskModeDesc"),
         render: (setting: Setting) => { setting.addToggle(toggle => toggle.setValue(this.plugin.settings.taskMode).onChange(value => this.plugin.setTaskMode(value))); }
       },
       {
-        section: "General",
-        name: "Show undo notices",
-        desc: "After you complete, move, edit, or delete tasks from the plugin's views, show a notice with an Undo button. The Undo last task change command and Cmd/Ctrl+Z in task views work either way.",
+        section: "general",
+        name: t("settings.showUndo"),
+        desc: t("settings.showUndoDesc"),
         render: (setting: Setting) => { setting.addToggle(toggle => toggle.setValue(this.plugin.settings.showUndoNotices).onChange(async value => {
           this.plugin.settings.showUndoNotices = value;
           await this.plugin.saveSettings();
         })); }
       },
       {
-        section: "How tasks are written",
-        name: "Date format",
-        desc: "Moment date format for task dates, for example DD/MM/YYYY. Leave empty to use the Daily notes format (YYYY-MM-DD if unset).",
+        section: "writing",
+        name: t("settings.dateFormat"),
+        desc: t("settings.dateFormatDesc"),
         render: (setting: Setting) => { setting.addText(text => text
-          .setPlaceholder("Daily notes format")
+          .setPlaceholder(t("settings.dailyNoteFormat"))
           .setValue(this.plugin.settings.dateFormat)
           .onChange(value => {
             // A part-typed format, such as "DD/MM", would misread every date in the vault, so it waits until whole.
@@ -167,20 +176,20 @@ export class TaskManagerSettingTab extends PluginSettingTab {
           })); }
       },
       {
-        section: "How tasks are written",
-        name: "Link dates",
-        desc: "Write scheduled and deadline dates as [[date]] links. When off, write plain dates. Applies when creating or editing tasks; existing notes are not rewritten automatically.",
+        section: "writing",
+        name: t("settings.linkDates"),
+        desc: t("settings.linkDatesDesc"),
         render: (setting: Setting) => { setting.addToggle(toggle => toggle.setValue(this.plugin.settings.linkDates).onChange(async value => {
           this.plugin.settings.linkDates = value;
           await this.plugin.saveSettings();
         })); }
       },
       {
-        section: "How tasks are written",
-        name: "Update dates",
-        desc: "Rewrite task dates, and the completed and canceled dates in recurring-task notes, to follow Date format and Link dates.",
+        section: "writing",
+        name: t("settings.updateDates"),
+        desc: t("settings.updateDatesDesc"),
         render: (setting: Setting) => { setting.addButton(button => button
-          .setButtonText("Update dates")
+          .setButtonText(t("settings.updateDates"))
           .onClick(async () => {
             button.setDisabled(true);
             try { await this.plugin.updateTaskDates(); }
@@ -189,49 +198,49 @@ export class TaskManagerSettingTab extends PluginSettingTab {
           })); }
       },
       {
-        section: "How tasks are written",
-        name: "Tag format",
-        desc: "How task tags are written, and the only form read as a tag: Obsidian's #tag (no spaces; they become hyphens), or #[[tag]], a link to a note named after the tag. Notes keep the tags they have until you convert them.",
+        section: "writing",
+        name: t("settings.tagFormat"),
+        desc: t("settings.tagFormatDesc"),
         render: (setting: Setting) => {
           setting.addDropdown(dropdown => dropdown.addOption("hash", "#tag").addOption("wikilink", "#[[tag]]")
             .setValue(this.plugin.settings.tagFormat)
             .onChange(async value => { await this.plugin.setTagFormat(value as "hash" | "wikilink"); }));
-          setting.addButton(button => button.setButtonText("Convert notes")
+          setting.addButton(button => button.setButtonText(t("settings.convertNotes"))
             .onClick(() => void this.plugin.convertTaskTags()));
         }
       },
       {
-        section: "How tasks are written",
-        name: "Record completion dates",
-        desc: "When you complete a task, add the date it was completed, such as ✓Sep 27, 2026. Reopening the task removes it.",
+        section: "writing",
+        name: t("settings.completionDates"),
+        desc: t("settings.completionDatesDesc"),
         render: (setting: Setting) => { setting.addToggle(toggle => toggle.setValue(this.plugin.settings.completionDates).onChange(async value => {
           this.plugin.settings.completionDates = value;
           await this.plugin.saveSettings();
         })); }
       },
       {
-        section: "Ignored tasks",
-        name: "Ignored folders and notes",
-        desc: "Tasks in these folders and notes are left out of every task view, list, and count. One per line, such as Templates/ or Journal/Private.md.",
+        section: "ignored",
+        name: t("settings.ignoredPaths"),
+        desc: t("settings.ignoredPathsDesc"),
         render: (setting: Setting) => this.renderIgnoreSetting(setting, "ignoredPaths", "Templates/\nArchive/")
       },
       {
-        section: "Ignored tasks",
-        name: "Ignored tags",
-        desc: "Leave out notes with these tags in their properties, and tasks tagged with them. Ignoring a tag also ignores its nested tags. One per line, such as template or someday.",
+        section: "ignored",
+        name: t("settings.ignoredTags"),
+        desc: t("settings.ignoredTagsDesc"),
         render: (setting: Setting) => this.renderIgnoreSetting(setting, "ignoredTags", "template\nsomeday")
       },
       {
-        section: "Ignored tasks",
-        name: "Ignore tasks in code blocks",
-        desc: "Leave out checklist items inside fenced code blocks (``` or ~~~), such as examples in notes. When off, they are tasks like any other.",
+        section: "ignored",
+        name: t("settings.ignoreCodeBlocks"),
+        desc: t("settings.ignoreCodeBlocksDesc"),
         render: (setting: Setting) => { setting.addToggle(toggle => toggle.setValue(this.plugin.settings.ignoreCodeBlockTasks)
           .onChange(value => this.plugin.setIgnoreCodeBlockTasks(value))); }
       },
       {
-        section: "Appearance",
-        name: "Style",
-        desc: "How task lists and task properties look. Project properties look the same in every style.",
+        section: "appearance",
+        name: t("settings.style"),
+        desc: t("settings.styleDesc"),
         render: (setting: Setting) => { setting.addDropdown(dropdown => dropdown
           .addOption("griply", "Griply").addOption("things", "Things")
           .setValue(this.plugin.settings.style)
@@ -242,11 +251,11 @@ export class TaskManagerSettingTab extends PluginSettingTab {
           })); }
       },
       {
-        section: "Appearance",
-        name: "Task details",
-        desc: "Where a task you open shows its details. Two panes: in a card in the list (Things) or the task editor (Griply). Three panes: only in the Task details sidebar, which a double-click brings up; new tasks open there too. Phones always use three panes, a tap bringing the sidebar up.",
+        section: "appearance",
+        name: t("common.taskDetails"),
+        desc: t("settings.taskDetailsDesc"),
         render: (setting: Setting) => { setting.addDropdown(dropdown => dropdown
-          .addOption("view", "Two panes: in the view").addOption("sidebar", "Three panes: in the sidebar")
+          .addOption("view", t("settings.detailsInView")).addOption("sidebar", t("settings.detailsInSidebar"))
           .setValue(this.plugin.settings.taskDetails)
           .onChange(async value => {
             this.plugin.settings.taskDetails = value === "view" ? "view" : "sidebar";
@@ -257,11 +266,11 @@ export class TaskManagerSettingTab extends PluginSettingTab {
           })); }
       },
       {
-        section: "Appearance",
-        name: "Density",
-        desc: "Compact shows more tasks at once with tighter rows and spacing.",
+        section: "appearance",
+        name: t("settings.density"),
+        desc: t("settings.densityDesc"),
         render: (setting: Setting) => { setting.addDropdown(dropdown => dropdown
-          .addOption("comfortable", "Comfortable").addOption("compact", "Compact")
+          .addOption("comfortable", t("settings.comfortable")).addOption("compact", t("settings.compact"))
           .setValue(this.plugin.settings.density)
           .onChange(async value => {
             this.plugin.settings.density = value === "comfortable" ? "comfortable" : "compact";
@@ -271,11 +280,11 @@ export class TaskManagerSettingTab extends PluginSettingTab {
           })); }
       },
       {
-        section: "Appearance",
-        name: "Note group names",
-        desc: "When tasks are grouped by note, name each group by the note's name alone, such as Launch, or by its full path, such as Projects/Website/Launch.",
+        section: "appearance",
+        name: t("settings.noteGroupNames"),
+        desc: t("settings.noteGroupNamesDesc"),
         render: (setting: Setting) => { setting.addDropdown(dropdown => dropdown
-          .addOption("name", "Note name only").addOption("path", "Full path")
+          .addOption("name", t("settings.noteNameOnly")).addOption("path", t("settings.fullPath"))
           .setValue(this.plugin.settings.noteGroupLabel)
           .onChange(async value => {
             this.plugin.settings.noteGroupLabel = value === "path" ? "path" : "name";
@@ -284,9 +293,9 @@ export class TaskManagerSettingTab extends PluginSettingTab {
           })); }
       },
       {
-        section: "Appearance",
-        name: "Show subtasks in task views",
-        desc: "In the Things style, list subtasks as their own rows under their task. When off, they appear in the task's card, and a subtask shows on its own only in views its task is not in. The Griply style always lists them.",
+        section: "appearance",
+        name: t("settings.showSubtasks"),
+        desc: t("settings.showSubtasksDesc"),
         render: (setting: Setting) => { setting.addToggle(toggle => toggle.setValue(this.plugin.settings.showSubtasks).onChange(async value => {
           this.plugin.settings.showSubtasks = value;
           await this.plugin.saveSettings();
@@ -295,15 +304,15 @@ export class TaskManagerSettingTab extends PluginSettingTab {
       },
       // Each of the task sidebar's sections can be left out of it.
       ...([
-        ["favorites", "Favorites", "Show Favorites at the top: anything you add from its right-click menu, or drag in."],
-        ["inbox", "Inbox", "Show the Inbox list."],
-        ["today", "Today", "Show the Today list."],
-        ["upcoming", "Upcoming", "Show the Upcoming list."],
-        ["all", "All tasks", "Show the All Tasks list, with your smart lists under it."],
-        ["projects", "Projects", "Show the Projects heading, which opens the Projects view, with your projects under it."],
-        ["tags", "Tags", "Show the Tags heading with your tags under it."]
+        ["favorites", t("common.favorites"), t("settings.showFavoritesDesc")],
+        ["inbox", t("common.inbox"), t("settings.showInboxDesc")],
+        ["today", t("common.today"), t("settings.showTodayDesc")],
+        ["upcoming", t("common.upcoming"), t("settings.showUpcomingDesc")],
+        ["all", t("common.allTasks"), t("settings.showAllTasksDesc")],
+        ["projects", t("common.projects"), t("settings.showProjectsDesc")],
+        ["tags", t("property.tags"), t("settings.showTagsDesc")]
       ] as const satisfies ReadonlyArray<readonly [SidebarSection, string, string]>).map(([section, name, desc]) => ({
-        section: "Task sidebar" as const, name, desc,
+        section: "taskSidebar" as const, name, desc,
         render: (setting: Setting) => { setting.addToggle(toggle => toggle.setValue(!this.plugin.settings.hiddenSidebarSections.includes(section)).onChange(async value => {
           const hidden = this.plugin.settings.hiddenSidebarSections.filter(item => item !== section);
           this.plugin.settings.hiddenSidebarSections = value ? hidden : [...hidden, section];
@@ -312,9 +321,9 @@ export class TaskManagerSettingTab extends PluginSettingTab {
         })); }
       })),
       {
-        section: "Task sidebar",
-        name: "Files",
-        desc: "List the vault's files and folders below the other sections, so you can open notes without switching to the file explorer.",
+        section: "taskSidebar",
+        name: t("common.files"),
+        desc: t("settings.showFilesDesc"),
         render: (setting: Setting) => { setting.addToggle(toggle => toggle.setValue(this.plugin.settings.showFiles).onChange(async value => {
           this.plugin.settings.showFiles = value;
           await this.plugin.saveSettings();
@@ -323,10 +332,10 @@ export class TaskManagerSettingTab extends PluginSettingTab {
       },
       // The calendar can color its tasks.
       ...([
-        ["calendarProjectColors", "Color calendar tasks by project", "Tint each task in the calendar with its project's color."],
-        ["calendarPriorityColors", "Color calendar checkboxes by priority", "Color each calendar task's checkbox by its priority, as in lists."]
+        ["calendarProjectColors", t("settings.calendarProjectColors"), t("settings.calendarProjectColorsDesc")],
+        ["calendarPriorityColors", t("settings.calendarPriorityColors"), t("settings.calendarPriorityColorsDesc")]
       ] as const).map(([key, name, desc]) => ({
-        section: "Calendar" as const, name, desc,
+        section: "calendar" as const, name, desc,
         render: (setting: Setting) => { setting.addToggle(toggle => toggle.setValue(this.plugin.settings[key]).onChange(async value => {
           this.plugin.settings[key] = value;
           await this.plugin.saveSettings();
@@ -334,10 +343,10 @@ export class TaskManagerSettingTab extends PluginSettingTab {
         })); }
       })),
       {
-        section: "Import",
-        name: "Import from the Tasks plugin",
-        desc: "Convert tasks written for the Tasks plugin into this plugin's format. You'll see a preview first, and you can undo the import.",
-        render: (setting: Setting) => { setting.addButton(button => button.setButtonText("Import…").onClick(() => this.plugin.openTasksImport())); }
+        section: "import",
+        name: t("settings.importTasks"),
+        desc: t("settings.importTasksDesc"),
+        render: (setting: Setting) => { setting.addButton(button => button.setButtonText(t("settings.importButton")).onClick(() => this.plugin.openTasksImport())); }
       },
     ] satisfies (SettingDefinitionRender & { section: SettingGroup })[];
   }
@@ -387,8 +396,8 @@ export class TaskManagerSettingTab extends PluginSettingTab {
 
   private renderPositionSetting(setting: Setting): void {
     setting.addDropdown((dropdown) => dropdown
-      .addOption("top", "Top")
-      .addOption("bottom", "Bottom")
+      .addOption("top", t("settings.top"))
+      .addOption("bottom", t("settings.bottom"))
       .setValue(this.plugin.settings.newTaskPosition)
       .onChange(async (value) => {
         this.plugin.settings.newTaskPosition = value === "bottom" ? "bottom" : "top";

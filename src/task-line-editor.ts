@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorState, type Range } from "@codemirror/state";
 import { Decoration, EditorView, keymap, placeholder, ViewPlugin, type DecorationSet } from "@codemirror/view";
@@ -27,7 +28,7 @@ export class TaskLineEditor {
         placeholder(prompt),
         history(),
         keymap.of([{ key: "Shift-Enter", run: view => { view.dispatch(view.state.replaceSelection("\n")); return true; } }, ...defaultKeymap.filter(binding => binding.key !== "Mod-Enter"), ...historyKeymap]),
-        EditorView.contentAttributes.of({ "aria-label": "Task text", "aria-multiline": "true", role: "textbox" }),
+        EditorView.contentAttributes.of({ "aria-label": t("task.text"), "aria-multiline": "true", role: "textbox" }),
         ViewPlugin.fromClass(class {
           decorations: DecorationSet;
           constructor(view: EditorView) { this.decorations = decorate(view); }

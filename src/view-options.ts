@@ -1,6 +1,8 @@
+import { t } from "./i18n";
+import { statusLabel } from "./i18n/labels";
 import { setIcon } from "obsidian";
 import { renderPropertyFilter } from "./filter-editor";
-import { PRIORITY_FILTER_VALUES, propertyLabel, propertyValue, resolveDateToken, TASK_PROPERTIES } from "./task-properties";
+import { filterValueLabel, PRIORITY_FILTER_VALUES, propertyValue, resolveDateToken, selectedFilterValues, statusFilterChoices, TASK_PROPERTIES } from "./task-properties";
 import { OPEN_STATUSES, STATUS_LABELS, TASK_STATUSES } from "./task-status";
 import type { Task, TaskFilter, TaskGrouping, TaskProperty, TaskSort } from "./types";
 
@@ -47,64 +49,64 @@ interface DropdownSpec {
   input?: { placeholder: string; value: () => string; change: (value: string) => void };
 }
 
-const SORTS: Array<[TaskSort, string]> = [
-  ["date", "Action date"], ["scheduledDate", "Scheduled date"], ["deadline", "Deadline"], ["priority", "Priority"], ["title", "Title"],
-  ["status", "Status"], ["duration", "Duration"], ["tags", "Tags"], ["source", "Note"], ["section", "Heading"], ["completed", "Completed date"]
+const SORTS: TaskSort[] = [
+  "date", "scheduledDate", "deadline", "priority", "title", "status", "duration", "tags", "source", "section", "completed"
 ];
-const GROUPS: Array<[TaskGrouping, string]> = [
-  ["default", "View default"], ["none", "None"], ["date", "Action date"], ["scheduledDate", "Scheduled date"], ["deadline", "Deadline"], ["priority", "Priority"],
-  ["status", "Status"], ["tags", "Tags"], ["source", "Note"], ["section", "Heading"], ["duration", "Duration"], ["repeat", "Repeat"], ["completed", "Completed date"]
+const GROUPS: TaskGrouping[] = [
+  "default", "none", "date", "scheduledDate", "deadline", "priority", "status", "tags", "source", "section", "duration", "repeat", "completed"
 ];
+const sortLabel = (property: TaskSort): string => t(property === "source" ? "common.note" : `property.${property}`);
 /** A grouping's name, as View options › Group lists it. */
-export const groupingLabel = (grouping: TaskGrouping): string => GROUPS.find(([value]) => value === grouping)?.[1] ?? grouping;
-const SECTIONS: Array<[string, Array<[TaskProperty, string, string]>]> = [
-  ["Status & priority", [["status", "Status", "circle-dot"], ["priority", "Priority", "flag"]]],
-  ["Dates", [["date", "Action date", "calendar-range"], ["scheduledDate", "Scheduled", "calendar"], ["scheduledTime", "Scheduled time", "clock"], ["deadline", "Deadline", "calendar-clock"],
-    ["deadlineTime", "Deadline time", "alarm-clock"], ["completed", "Completed", "check-check"]]],
-  ["Details", [["tags", "Tags", "tag"], ["duration", "Duration", "timer"], ["repeat", "Repeat", "repeat"], ["title", "Title", "text"]]],
-  ["Location", [["source", "Note", "file-text"], ["section", "Heading", "heading"]]]
-];
+export const groupingLabel = (grouping: TaskGrouping): string =>
+  grouping === "default" ? t("viewOptions.defaultGroup") : grouping === "none" ? t("common.none") : sortLabel(grouping);
+const SECTIONS = [
+  ["viewOptions.statusPriority", [["status", "property.status", "circle-dot"], ["priority", "property.priority", "flag"]]],
+  ["viewOptions.dates", [["date", "property.date", "calendar-range"], ["scheduledDate", "viewOptions.scheduled", "calendar"], ["scheduledTime", "property.scheduledTime", "clock"],
+    ["deadline", "property.deadline", "calendar-clock"], ["deadlineTime", "property.deadlineTime", "alarm-clock"], ["completed", "viewOptions.completed", "check-check"]]],
+  ["viewOptions.details", [["tags", "property.tags", "tag"], ["duration", "property.duration", "timer"], ["repeat", "property.repeat", "repeat"], ["title", "property.title", "text"]]],
+  ["viewOptions.location", [["source", "common.note", "file-text"], ["section", "property.section", "heading"]]]
+] as const;
 // Values filtered by picking from a list (multi-select "is").
 const CHOICE_PROPERTIES = new Set<TaskProperty>(["status", "priority", "tags", "source", "section"]);
 
 function presets(property: Property): Preset[] {
   const key = property.key;
   if (property.kind === "date") return [
-    { label: "Any" },
-    { label: key === "completed" ? "Before today" : "Overdue", condition: { operator: "before", values: ["today"] } },
-    { label: "Today", condition: { operator: "is", values: ["today"] } },
-    ...(key === "completed" ? [{ label: "Yesterday", condition: { operator: "is" as const, values: ["today-1"] } }, { label: "Past 7 days", condition: { operator: "between" as const, values: ["today-7", "today"] } }]
-      : [{ label: "Tomorrow", condition: { operator: "is" as const, values: ["today+1"] } }, { label: "Next 7 days", condition: { operator: "between" as const, values: ["today", "today+7"] } }]),
-    { label: "Has a date", condition: { operator: "has", values: [] } },
-    { label: "No date", condition: { operator: "missing", values: [] } },
-    { label: "Custom…", custom: true }
+    { label: t("common.any") },
+    { label: key === "completed" ? t("filter.beforeToday") : t("task.overdue"), condition: { operator: "before", values: ["today"] } },
+    { label: t("common.today"), condition: { operator: "is", values: ["today"] } },
+    ...(key === "completed" ? [{ label: t("common.yesterday"), condition: { operator: "is" as const, values: ["today-1"] } }, { label: t("filter.pastWeek"), condition: { operator: "between" as const, values: ["today-7", "today"] } }]
+      : [{ label: t("common.tomorrow"), condition: { operator: "is" as const, values: ["today+1"] } }, { label: t("filter.nextWeek"), condition: { operator: "between" as const, values: ["today", "today+7"] } }]),
+    { label: t("filter.hasDate"), condition: { operator: "has", values: [] } },
+    { label: t("common.noDate"), condition: { operator: "missing", values: [] } },
+    { label: t("common.custom"), custom: true }
   ];
   if (property.kind === "time") return [
-    { label: "Any" },
-    { label: "Morning", condition: { operator: "before", values: ["12:00"] } },
-    { label: "Afternoon", condition: { operator: "between", values: ["12:00", "17:00"] } },
-    { label: "Evening", condition: { operator: "after", values: ["17:00"] } },
-    { label: "Has a time", condition: { operator: "has", values: [] } },
-    { label: "No time", condition: { operator: "missing", values: [] } },
-    { label: "Custom…", custom: true }
+    { label: t("common.any") },
+    { label: t("filter.morning"), condition: { operator: "before", values: ["12:00"] } },
+    { label: t("filter.afternoon"), condition: { operator: "between", values: ["12:00", "17:00"] } },
+    { label: t("filter.evening"), condition: { operator: "after", values: ["17:00"] } },
+    { label: t("filter.hasTime"), condition: { operator: "has", values: [] } },
+    { label: t("filter.noTime"), condition: { operator: "missing", values: [] } },
+    { label: t("common.custom"), custom: true }
   ];
   if (key === "duration") return [
-    { label: "Any" },
-    { label: "Under 15m", condition: { operator: "before", values: ["15"] } },
-    { label: "Under 30m", condition: { operator: "before", values: ["30"] } },
-    { label: "Under 1h", condition: { operator: "before", values: ["60"] } },
-    { label: "1h or more", condition: { operator: "after", values: ["59"] } },
-    { label: "Has a duration", condition: { operator: "has", values: [] } },
-    { label: "No duration", condition: { operator: "missing", values: [] } },
-    { label: "Custom…", custom: true }
+    { label: t("common.any") },
+    { label: t("filter.under15m"), condition: { operator: "before", values: ["15"] } },
+    { label: t("filter.under30m"), condition: { operator: "before", values: ["30"] } },
+    { label: t("filter.under1h"), condition: { operator: "before", values: ["60"] } },
+    { label: t("filter.atLeast1h"), condition: { operator: "after", values: ["59"] } },
+    { label: t("filter.hasDuration"), condition: { operator: "has", values: [] } },
+    { label: t("group.missing.duration"), condition: { operator: "missing", values: [] } },
+    { label: t("common.custom"), custom: true }
   ];
   if (key === "repeat") return [
-    { label: "Any" },
-    { label: "Repeats", condition: { operator: "has", values: [] } },
-    { label: "Doesn't repeat", condition: { operator: "missing", values: [] } },
-    { label: "Custom…", custom: true }
+    { label: t("common.any") },
+    { label: t("filter.repeats"), condition: { operator: "has", values: [] } },
+    { label: t("filter.noRepeat"), condition: { operator: "missing", values: [] } },
+    { label: t("common.custom"), custom: true }
   ];
-  return [{ label: "Any" }, { label: "Custom…", custom: true }];
+  return [{ label: t("common.any") }, { label: t("common.custom"), custom: true }];
 }
 
 const same = (filter: TaskFilter | undefined, condition: Condition | undefined): boolean =>
@@ -115,32 +117,36 @@ function dateText(value: string): string {
   const token = /^today(?:([+-])(\d+))?$/i.exec(value);
   if (!token) return value;
   const days = token[2] ? Number(token[2]) * (token[1] === "-" ? -1 : 1) : 0;
-  return days === 0 ? "today" : days === 1 ? "tomorrow" : days === -1 ? "yesterday" : days > 0 ? `in ${days} days` : `${-days} days ago`;
+  if (days === 0) return t("date.todayLower");
+  if (days === 1) return t("date.tomorrowLower");
+  if (days === -1) return t("date.yesterdayLower");
+  return t(days > 0 ? "date.inDays" : "date.daysAgo", { count: Math.abs(days) });
 }
 
 function choiceLabel(property: TaskProperty, value: string): string {
-  if (property === "priority") return propertyLabel(property, value);
   if (property === "source") return value.replace(/\.md$/i, "").split("/").pop() ?? value;
-  return value;
+  return property === "priority" || property === "status" ? filterValueLabel(property, value) : value;
 }
 
 /** Short text for a row's select button, such as "P1, P2", "Next 7 days" or "3 conditions". */
 export function filterSummary(property: Property, filter: TaskFilter | undefined): string {
-  if (!filter) return "Any";
+  if (!filter) return t("common.any");
   const preset = presets(property).find(item => item.condition && same(filter, item.condition));
   if (preset) return preset.label;
-  if (filter.conditions?.length) return `${filter.conditions.length + 1} conditions`;
-  const values = filter.values.map(value => property.kind === "date" ? dateText(value) : choiceLabel(property.key, value));
-  const list = values.length > 2 ? `${values.length} ${property.key === "status" ? "statuses" : property.key === "source" ? "notes" : property.key === "tags" ? "tags" : "values"}` : values.join(", ");
+  if (filter.conditions?.length) return t("filter.conditionCount", { count: filter.conditions.length + 1 });
+  const selected = property.key === "status" ? [...selectedFilterValues("status", filter.values)] : filter.values;
+  const values = selected.map(value => property.kind === "date" ? dateText(value) : choiceLabel(property.key, value));
+  const countKey = property.key === "status" ? "filter.statusCount" : property.key === "source" ? "filter.noteCount" : property.key === "tags" ? "filter.tagCount" : "filter.valueCount";
+  const list = values.length > 2 ? t(countKey, { count: values.length }) : values.join(t("common.listSeparator"));
   switch (filter.operator) {
-    case "has": return "Has a value";
-    case "missing": return "None";
+    case "has": return t("filter.has");
+    case "missing": return t("common.none");
     case "is": return list;
-    case "isNot": return `Not ${list}`;
-    case "contains": return `Contains “${filter.values[0]}”`;
-    case "before": return property.key === "duration" ? `Under ${values[0]} min` : `Before ${values[0]}`;
-    case "after": return property.key === "duration" ? `Over ${values[0]} min` : `After ${values[0]}`;
-    case "between": return `${values[0]} – ${values[1]}`;
+    case "isNot": return t("filter.notValue", { value: list });
+    case "contains": return t("filter.containsValue", { value: filter.values[0] });
+    case "before": return property.key === "duration" ? t("filter.underMinutes", { value: values[0] }) : t("filter.beforeValue", { value: values[0] });
+    case "after": return property.key === "duration" ? t("filter.overMinutes", { value: values[0] }) : t("filter.afterValue", { value: values[0] });
+    case "between": return t("filter.range", { start: values[0], end: values[1] });
   }
 }
 
@@ -170,10 +176,10 @@ export class ViewOptionsPanel {
     toggle.setAttribute("aria-haspopup", "dialog");
     toggle.addEventListener("click", () => this.setOpen(!this.host.expanded()));
 
-    this.panel = anchor.createDiv({ cls: `tm-options-panel${host.underToggle ? " is-under-toggle" : ""}`, attr: { role: "dialog", "aria-label": "View options" } });
+    this.panel = anchor.createDiv({ cls: `tm-options-panel${host.underToggle ? " is-under-toggle" : ""}`, attr: { role: "dialog", "aria-label": t("common.viewOptions") } });
     const header = this.panel.createDiv({ cls: "tm-options-header" });
-    header.createEl("h2", { text: "View options" });
-    this.clearButton = header.createEl("button", { cls: "tm-options-clear", text: "Clear all", attr: { type: "button", "data-tm-focus-key": "clear-filters" } });
+    header.createEl("h2", { text: t("common.viewOptions") });
+    this.clearButton = header.createEl("button", { cls: "tm-options-clear", text: t("viewOptions.clear"), attr: { type: "button", "data-tm-focus-key": "clear-filters" } });
     this.clearButton.addEventListener("click", () => { this.closeDropdown(false); this.host.clear(); this.sync(); });
     this.body = this.panel.createDiv({ cls: "tm-options-body" });
     this.panel.addEventListener("keydown", event => {
@@ -187,7 +193,7 @@ export class ViewOptionsPanel {
     // Layout: one button for each, as a segmented control.
     const layouts = host.layouts;
     if (layouts) {
-      const choices = this.section("Layout").createDiv({ cls: "tm-options-layouts", attr: { role: "group", "aria-label": "Layout" } });
+      const choices = this.section(t("viewOptions.layout")).createDiv({ cls: "tm-options-layouts", attr: { role: "group", "aria-label": t("viewOptions.layout") } });
       for (const [value, label, icon] of layouts.options) {
         const button = choices.createEl("button", { attr: { type: "button", "data-tm-focus-key": `layout-${value}` } });
         setIcon(button.createSpan({ cls: "tm-options-icon", attr: { "aria-hidden": "true" } }), icon);
@@ -197,30 +203,31 @@ export class ViewOptionsPanel {
       }
     }
 
-    const sorting = this.section("Sort & group");
-    const sortRow = this.row(sorting, "arrow-up-down", "Sort");
-    this.selectButton(sortRow, "sort", "Sort", () => ({
-      label: "Sort", multi: false,
-      options: () => SORTS.filter(([value]) => offered(value)).map(([value, label]) => ({ value, label, selected: this.host.state().sort === value })),
+    const sorting = this.section(t("viewOptions.sortGroup"));
+    const sortRow = this.row(sorting, "arrow-up-down", t("viewOptions.sort"));
+    this.selectButton(sortRow, "sort", t("viewOptions.sort"), () => ({
+      label: t("viewOptions.sort"), multi: false,
+      options: () => SORTS.filter(offered).map(value => ({ value, label: sortLabel(value), selected: this.host.state().sort === value })),
       choose: value => { this.host.update({ sort: value as TaskSort }); this.sync(); this.closeDropdown(true); }
     }));
     sortRow.addClass("has-direction");
     this.directionButton = sortRow.createEl("button", { cls: "tm-options-direction clickable-icon", attr: { type: "button", "data-tm-focus-key": "option-direction" } });
     this.directionButton.addEventListener("click", () => { this.host.update({ descending: !this.host.state().descending }); this.sync(); });
-    const groupRow = this.row(sorting, "layers", "Group");
-    this.selectButton(groupRow, "group", "Group", () => ({
-      label: "Group", multi: false,
-      options: () => GROUPS.filter(([value]) => offered(value)).map(([value, label]) => {
-        const shown = value === "default" && this.host.state().defaultGroup ? `${label} (${this.host.state().defaultGroup})` : label;
-        return { value, label: shown, selected: this.host.state().grouping === value };
+    const groupRow = this.row(sorting, "layers", t("viewOptions.group"));
+    this.selectButton(groupRow, "group", t("viewOptions.group"), () => ({
+      label: t("viewOptions.group"), multi: false,
+      options: () => GROUPS.filter(offered).map(value => {
+        const { grouping, defaultGroup } = this.host.state();
+        const label = value === "default" && defaultGroup ? t("viewOptions.defaultGroupWithName", { group: defaultGroup }) : groupingLabel(value);
+        return { value, label, selected: grouping === value };
       }),
       choose: value => { this.host.update({ grouping: value as TaskGrouping }); this.sync(); this.closeDropdown(true); }
     }));
 
     // Show: projects among the tasks, each with its progress in place of a checkbox.
-    this.showSection = this.section("Show");
-    const projectsRow = this.row(this.showSection, "square-chart-gantt", "Projects");
-    this.projectsSwitch = projectsRow.createDiv({ cls: "checkbox-container tm-options-switch", attr: { role: "switch", tabindex: "0", "aria-label": "Show projects", "data-tm-focus-key": "option-projects" } });
+    this.showSection = this.section(t("viewOptions.show"));
+    const projectsRow = this.row(this.showSection, "square-chart-gantt", t("common.projects"));
+    this.projectsSwitch = projectsRow.createDiv({ cls: "checkbox-container tm-options-switch", attr: { role: "switch", tabindex: "0", "aria-label": t("viewOptions.showProjects"), "data-tm-focus-key": "option-projects" } });
     this.projectsSwitch.createEl("input", { type: "checkbox", attr: { tabindex: "-1", "aria-hidden": "true" } });
     const switchProjects = (): void => { this.host.update({ showProjects: !this.host.state().showProjects }); this.sync(); };
     this.projectsSwitch.addEventListener("click", event => { event.preventDefault(); switchProjects(); });
@@ -232,10 +239,10 @@ export class ViewOptionsPanel {
     for (const [title, all] of SECTIONS) {
       const rows = all.filter(([key]) => offered(key));
       if (!rows.length) continue;
-      const section = this.section(title);
+      const section = this.section(t(title));
       for (const [key, label, icon] of rows) {
         const property = TASK_PROPERTIES.find(item => item.key === key);
-        if (property) this.filterRow(section, property, label, icon);
+        if (property) this.filterRow(section, property, t(label), icon);
       }
     }
     const convert = host.convert;
@@ -243,7 +250,7 @@ export class ViewOptionsPanel {
       const footer = this.panel.createDiv({ cls: "tm-options-footer" });
       const button = footer.createEl("button", { cls: "tm-options-convert", attr: { type: "button", "data-tm-focus-key": "option-convert" } });
       setIcon(button.createSpan({ cls: "tm-options-icon", attr: { "aria-hidden": "true" } }), "list-plus");
-      button.createSpan({ text: "Convert to smart list" });
+      button.createSpan({ text: t("smartList.convert") });
       button.addEventListener("click", () => { this.setOpen(false); convert.call(host, this.toggle); });
     }
     const update = host.updateSmartList;
@@ -251,7 +258,7 @@ export class ViewOptionsPanel {
       const footer = this.panel.createDiv({ cls: "tm-options-footer" });
       const button = this.updateButton = footer.createEl("button", { cls: "tm-options-update", attr: { type: "button", "data-tm-focus-key": "option-update" } });
       setIcon(button.createSpan({ cls: "tm-options-icon", attr: { "aria-hidden": "true" } }), "refresh-cw");
-      button.createSpan({ text: "Update smart list" });
+      button.createSpan({ text: t("smartList.update") });
       button.addEventListener("click", () => { this.setOpen(false); this.toggle.focus(); update.save(); });
     }
     this.sync();
@@ -284,7 +291,7 @@ export class ViewOptionsPanel {
     if (open && this.host.underToggle) this.placeUnderToggle();
     this.toggle.setAttribute("aria-expanded", String(open));
     this.toggle.toggleClass("is-active", open);
-    const label = `View options: filter, sort, and group${filters.length ? ` (${filters.length} active ${filters.length === 1 ? "filter" : "filters"})` : ""}`;
+    const label = filters.length ? t("viewOptions.openWithFilters", { count: filters.length }) : t("viewOptions.open");
     this.toggle.setAttribute("aria-label", label);
     this.toggle.setAttribute("title", label);
     this.badge.setText(filters.length ? String(filters.length) : "");
@@ -299,17 +306,17 @@ export class ViewOptionsPanel {
     for (const [value, button] of this.layoutButtons) button.setAttribute("aria-pressed", String(value === layout));
     this.directionButton.empty();
     setIcon(this.directionButton, descending ? "arrow-down-wide-narrow" : "arrow-up-narrow-wide");
-    this.directionButton.setAttribute("aria-label", descending ? "Descending" : "Ascending");
-    this.directionButton.setAttribute("title", descending ? "Descending — click for ascending" : "Ascending — click for descending");
+    this.directionButton.setAttribute("aria-label", descending ? t("viewOptions.descending") : t("viewOptions.ascending"));
+    this.directionButton.setAttribute("title", descending ? t("viewOptions.switchAscending") : t("viewOptions.switchDescending"));
     this.directionButton.setAttribute("aria-pressed", String(descending));
-    this.summary("sort", SORTS.find(([value]) => value === state.sort)?.[1] ?? "Action date", false);
+    this.summary("sort", sortLabel(SORTS.includes(state.sort) ? state.sort : "date"), false);
     // View default names what it groups by here; its option in the list is the one checked.
-    this.summary("group", state.grouping === "default" ? state.defaultGroup ?? "View default" : GROUPS.find(([value]) => value === state.grouping)?.[1] ?? "View default", false);
+    this.summary("group", state.grouping === "default" && state.defaultGroup ? state.defaultGroup : groupingLabel(GROUPS.includes(state.grouping) ? state.grouping : "default"), false);
     for (const property of TASK_PROPERTIES) {
       const filter = filters.find(item => item.property === property.key);
       // Without a status filter, a view hiding completed tasks shows the open statuses, not any; one showing them all, all.
       const summary = filter || property.key !== "status" ? filterSummary(property, filter)
-        : state.openOnly ? OPEN_STATUSES.map(status => STATUS_LABELS[status]).join(", ") : state.allStatuses ? "All statuses" : filterSummary(property, filter);
+        : state.openOnly ? OPEN_STATUSES.map(statusLabel).join(t("common.listSeparator")) : state.allStatuses ? t("viewOptions.allStatuses") : filterSummary(property, filter);
       this.summary(property.key, summary, !filter);
     }
     this.dropdown?.render();
@@ -381,19 +388,15 @@ export class ViewOptionsPanel {
       if (this.editors.has(property.key)) this.showEditor(property, row);
       this.sync();
     };
-    const choices = (): string[] => {
-      if (property.key === "status") {
-        // Older smart lists may hold "Open" or "Completed"; keep them listed so they can be cleared.
-        const labels = TASK_STATUSES.map(status => STATUS_LABELS[status]);
-        return [...labels, ...(current()?.values ?? []).filter(value => !labels.includes(value))];
-      }
+    const choices = (selected: ReadonlySet<string>): string[] => {
+      if (property.key === "status") return statusFilterChoices(selected);
       if (property.key === "priority") return PRIORITY_FILTER_VALUES;
       if (property.key === "tags") return [...new Set(this.host.tasks().flatMap(task => task.tags ?? []))].sort((a, b) => a.localeCompare(b));
       return [...new Set(this.host.tasks().map(task => propertyValue(task, property.key)).filter(value => value !== undefined && value !== "").map(String))]
         .sort((a, b) => choiceLabel(property.key, a).localeCompare(choiceLabel(property.key, b)));
     };
-    const more = (): Option => ({ value: "\u0000more", label: this.editors.has(property.key) ? "Hide conditions" : "More conditions…", selected: false, action: true });
-    this.selectButton(row, property.key, `${label} filter`, () => {
+    const more = (): Option => ({ value: "\u0000more", label: this.editors.has(property.key) ? t("viewOptions.hideConditions") : t("viewOptions.moreConditions"), selected: false, action: true });
+    this.selectButton(row, property.key, t("viewOptions.propertyFilter", { label }), () => {
       const filter = current();
       // Filters the quick choices can't show (other operators, several conditions) open the detailed editor.
       const simpleChoice = !filter || (filter.operator === "is" && !filter.conditions?.length);
@@ -410,14 +413,14 @@ export class ViewOptionsPanel {
           const state = this.host.state();
           return (state.openOnly ? OPEN_STATUSES : state.allStatuses ? TASK_STATUSES : []).map(status => STATUS_LABELS[status]);
         };
-        const selection = (): Set<string> => new Set(current()?.values ?? implicit());
+        const selection = (): Set<string> => selectedFilterValues(property.key, current()?.values ?? implicit());
         return {
           label, multi: true,
           options: () => {
             const selected = selection();
             const byDefault = implicit().length > 0;
-            return [{ value: "\u0000any", label: byDefault ? "View default" : "Any", selected: !current() },
-              ...choices().map(value => ({ value, label: choiceLabel(property.key, value), selected: selected.has(value) })), more()];
+            return [{ value: "\u0000any", label: t(byDefault ? "viewOptions.defaultGroup" : "common.any"), selected: !current() },
+              ...choices(selected).map(value => ({ value, label: choiceLabel(property.key, value), selected: selected.has(value) })), more()];
           },
           choose: value => {
             if (value === "\u0000more") { this.showEditor(property, row); this.closeDropdown(true); return; }
@@ -434,11 +437,11 @@ export class ViewOptionsPanel {
       if (property.key === "title") return {
         label, multi: false,
         input: {
-          placeholder: "Contains…",
+          placeholder: t("viewOptions.containsPlaceholder"),
           value: () => current()?.operator === "contains" ? current()!.values[0] ?? "" : "",
           change: value => setFilter(value.trim() ? { operator: "contains", values: [value.trim()] } : undefined)
         },
-        options: () => [{ value: "\u0000any", label: "Any", selected: !current() }, more()],
+        options: () => [{ value: "\u0000any", label: t("common.any"), selected: !current() }, more()],
         choose: value => {
           if (value === "\u0000more") { this.showEditor(property, row); this.closeDropdown(true); return; }
           setFilter(undefined);
@@ -475,15 +478,16 @@ export class ViewOptionsPanel {
     const shown = filter && property.kind === "date" ? { ...filter, values: filter.values.map(value => resolveDateToken(value)),
       conditions: filter.conditions?.map(condition => ({ ...condition, values: condition.values.map(value => resolveDateToken(value)) })) } : filter;
     const header = editor.createDiv({ cls: "tm-options-conditions-header" });
-    header.createSpan({ text: `${property.label} conditions` });
-    const close = header.createEl("button", { cls: "clickable-icon", attr: { type: "button", "aria-label": `Hide ${property.label} conditions` } });
+    const label = t(`property.${property.key}`);
+    header.createSpan({ text: t("filter.propertyConditions", { label }) });
+    const close = header.createEl("button", { cls: "clickable-icon", attr: { type: "button", "aria-label": t("filter.hidePropertyConditions", { label }) } });
     setIcon(close, "x");
     close.addEventListener("click", () => {
       editor.remove();
       this.editors.delete(property.key);
       this.summaries.get(property.key)?.focus();
     });
-    editor.createDiv({ cls: "tm-filter-hint", text: "Within a property, AND is evaluated before OR." });
+    editor.createDiv({ cls: "tm-filter-hint", text: t("viewOptions.conditionPrecedence") });
     renderPropertyFilter(editor.createDiv({ cls: "tm-options-conditions-body" }), property, shown, () => this.host.tasks(), next => {
       const others = this.host.state().filters.filter(item => item.property !== property.key);
       this.host.update({ filters: next ? [...others, next] : others });

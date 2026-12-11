@@ -1,11 +1,15 @@
+import { t } from "./i18n";
 import { Platform, setIcon } from "obsidian";
-import { parseRepeatInput, repeatLabel } from "./parser";
+import { parseRepeatInput } from "./parser";
+import { repeatDisplayLabel } from "./repeat-display";
 import type { Project } from "./types";
 import { activeProjects } from "./project-progress";
 
 export interface Choice {
   value: string;
   label: string;
+  /** Other names for the same choice, such as the inbox note's filename. */
+  aliases?: string[];
   /** Muted text after the label. */
   detail?: string;
   icon?: string;
@@ -99,16 +103,20 @@ export function openChoicePopover(options: ChoicePopoverOptions): { element: HTM
   const visible = (): HTMLElement[] => [...items, ...(creating ? [creating] : [])].filter(item => !item.hidden);
 
   // What the field holds: a search narrows the list; a typed value shows how it reads.
+  const search = typed?.filter || create ? options.choices.map(({ label, detail, aliases = [] }) => ({
+    text: [label, detail, ...aliases].join(" ").toLocaleLowerCase(),
+    names: [label, ...aliases].map(name => name.toLocaleLowerCase())
+  })) : [];
   const parsed = (): Choice | undefined => input?.value.trim() ? typed?.parse?.(input.value.trim()) : undefined;
   const paint = (): void => {
     if (!input) return;
     const text = input.value.trim().toLocaleLowerCase();
     if (typed?.filter) {
-      options.choices.forEach((choice, index) => { items[index].hidden = Boolean(text) && !`${choice.label} ${choice.detail ?? ""}`.toLocaleLowerCase().includes(text); });
+      search.forEach((choice, index) => { items[index].hidden = !choice.text.includes(text); });
       for (const separator of separators) separator.hidden = Boolean(text);
     }
     if (creating) {
-      const exact = options.choices.some(choice => choice.label.toLocaleLowerCase() === text);
+      const exact = search.some(choice => choice.names.includes(text));
       creating.hidden = !text || exact;
       creating.querySelector(".tm-choice-create-label")!.setText(create.label(input.value.trim()));
     }
@@ -305,18 +313,21 @@ export function pinPopoverToTop(element: HTMLElement): boolean {
 }
 
 /** P1–P3 with their colours, and No priority below. */
-export const PRIORITY_CHOICES: Choice[] = [
-  { value: "1", label: "P1", detail: "High", icon: "signal", cls: "is-p1" },
-  { value: "2", label: "P2", detail: "Medium", icon: "signal", cls: "is-p2" },
-  { value: "3", label: "P3", detail: "Low", icon: "signal", cls: "is-p3" },
-  { value: "", label: "No priority", separated: true }
-];
+export function priorityChoices(): Choice[] {
+  return [
+    { value: "1", label: "P1", detail: t("common.priorityHigh"), icon: "signal", cls: "is-p1" },
+    { value: "2", label: "P2", detail: t("common.priorityMedium"), icon: "signal", cls: "is-p2" },
+    { value: "3", label: "P3", detail: t("common.priorityLow"), icon: "signal", cls: "is-p3" },
+    { value: "", label: t("common.noPriority"), separated: true }
+  ];
+}
 
 /** Inbox, the given note when it is not a project, then the active projects by name (with their parent). */
 export function projectChoices(projects: Project[], inboxPath: string, current?: string): Choice[] {
   const active = activeProjects(projects).sort((a, b) => a.name.localeCompare(b.name));
   const name = (path: string): string => path.replace(/\.md$/i, "").split("/").pop() ?? path;
-  const choices: Choice[] = [{ value: inboxPath, label: "Inbox", icon: "inbox" }];
+  const inboxName = name(inboxPath);
+  const choices: Choice[] = [{ value: inboxPath, label: t("common.inbox"), aliases: [inboxName, `${inboxName}.md`], icon: "inbox" }];
   if (current && current !== inboxPath && !active.some(project => project.path === current)) choices.push({ value: current, label: name(current), icon: "file-text" });
   active.forEach((project, index) => choices.push({
     value: project.path, label: project.name, icon: "circle", color: project.color, separated: index === 0,
@@ -329,11 +340,13 @@ export function projectChoices(projects: Project[], inboxPath: string, current?:
 export function repeatChoices(current?: string): Choice[] {
   const rules = ["every day", "every week", "every 2 weeks", "every month", "every year"];
   if (current && !rules.includes(current)) rules.push(current);
-  return [...rules.map(rule => ({ value: rule, label: repeatLabel(rule), icon: "repeat" })), { value: "", label: "Doesn't repeat", separated: true }];
+  return [...rules.map(rule => ({ value: rule, label: repeatDisplayLabel(rule), icon: "repeat" })), { value: "", label: t("filter.noRepeat"), separated: true }];
 }
 
 /** The repeat popover's field: a rule typed loosely ("every 3 days", "weekly", "monday"). */
-export const REPEAT_INPUT: ChoiceInput = {
-  placeholder: "Type a repeat, e.g. every 3 days", invalid: "Try every day, every 2 weeks or every monday",
-  parse: text => { const rule = parseRepeatInput(text); return rule ? { value: rule, label: repeatLabel(rule), icon: "repeat" } : undefined; }
-};
+export function repeatInput(): ChoiceInput {
+  return {
+    placeholder: t("repeat.placeholder"), invalid: t("repeat.help"),
+    parse: text => { const rule = parseRepeatInput(text); return rule ? { value: rule, label: repeatDisplayLabel(rule), icon: "repeat" } : undefined; }
+  };
+}

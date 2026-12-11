@@ -1,3 +1,6 @@
+import { getLocale, t } from "./i18n";
+import { statusLabel, taskSelectionLabel, viewLabel } from "./i18n/labels";
+import { taskGroupLabel } from "./task-group-label";
 import { taskTitleLabel } from "./task-title";
 import { completedSectionName, noteGroupName, splitDestination, type NoteHeading } from "./structure";
 import { matchesFilter } from "./task-properties";
@@ -35,7 +38,7 @@ import { HeadingDragController } from "./heading-drag";
 import { draftForGroup, isStructuralGroup, taskGroupTarget, type ListDropGroup, type ListPlacement } from "./list-drag";
 import { renderCalendar } from "./calendar-view";
 import { addDays, daysBetween, rescheduledDraft, type CalendarScope } from "./calendar";
-import { STATUS_ICONS, STATUS_LABELS, TASK_STATUSES, isClosedStatus, statusFromLabel } from "./task-status";
+import { STATUS_ICONS, TASK_STATUSES, isClosedStatus, statusFromLabel } from "./task-status";
 import { ItemView, Keymap, Menu, Notice, Platform, setIcon, TFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { actionDate, formatDate, parseDateExpression, todayIso } from "./date";
 import { groupTasks, orderTaskTree, sortTasks, taskMatchesQuery } from "./query";
@@ -43,6 +46,7 @@ import { markDropZone, startTaskDrag, type SidebarDrop } from "./sidebar-drop";
 import type TaskManagerPlugin from "./main";
 import type { OpenEditorState } from "./main";
 import type { TaskFilter, Project, SmartList, SmartListScope, Task, TaskEditorPreset, TaskManagerSettings, TaskQuery, TaskViewMode, TaskViewState, TaskSort, TaskGrouping, TaskStatus, TaskProperty } from "./types";
+import { TASK_VIEW_MODES } from "./types";
 
 export const TASK_MAIN_VIEW = "task-manager-main";
 
@@ -67,16 +71,6 @@ const SWIPE_MAX = 120;
 
 /** What had focus before a re-render, so the same control can be focused afterwards. */
 interface FocusKey { taskId?: string; index?: number; part?: string; key?: string }
-
-const TITLES: Record<TaskViewMode, string> = {
-  inbox: "Inbox",
-  today: "Today",
-  upcoming: "Upcoming",
-  all: "All Tasks",
-  projects: "Projects",
-  tags: "Tags",
-  smartLists: "Smart Lists"
-};
 
 /**
  * A project as a stand-in task, so it sorts, groups and filters with a view's tasks (View options › Projects): its
@@ -248,11 +242,11 @@ export class TaskMainView extends ItemView {
   getViewType(): string { return TASK_MAIN_VIEW; }
   getDisplayText(): string {
     // Before its state arrives the view is no particular list yet (it starts as Today).
-    if (!this.stateSet) return "Tasks";
-    if (this.state.mode === "smartLists" && this.state.smartListId) return this.plugin.settings.smartLists.find(list => list.id === this.state.smartListId)?.name ?? "Smart list not found";
+    if (!this.stateSet) return t("common.tasks");
+    if (this.state.mode === "smartLists" && this.state.smartListId) return this.plugin.settings.smartLists.find(list => list.id === this.state.smartListId)?.name ?? t("smartList.notFound");
     if (this.state.mode === "tags" && this.state.tag) return this.state.tag;
-    if (this.pagePath) return this.pagePath.replace(/\.md$/i, "").split("/").pop() ?? "Project";
-    return TITLES[this.state.mode];
+    if (this.pagePath) return this.pagePath.replace(/\.md$/i, "").split("/").pop() ?? t("common.project");
+    return viewLabel(this.state.mode);
   }
   getIcon(): string { return this.state.mode === "projects" ? "target" : "circle-check-big"; }
   getState(): Record<string, unknown> { return { ...this.state, folded: [...this.folded], layout: this.layout, projectLayout: this.projectLayout, ganttZoom: this.ganttZoom, ganttScale: this.ganttScale, calendar: this.layout === "calendar", calendarScope: this.calendarScope, calendarAnchor: this.calendarAnchor, showProjects: this.showProjects }; }
@@ -375,7 +369,8 @@ export class TaskMainView extends ItemView {
       this.folded.clear();
     }
     if (Array.isArray(state.folded)) this.folded = new Set(state.folded.filter((key): key is string => typeof key === "string"));
-    if (typeof mode === "string" && mode in TITLES) this.state.mode = mode as TaskViewMode;
+    const viewMode = TASK_VIEW_MODES.find(value => value === mode);
+    if (viewMode) this.state.mode = viewMode;
     this.state.smartListId = typeof state.smartListId === "string" ? state.smartListId : undefined;
     this.state.tag = typeof state.tag === "string" && state.tag ? state.tag : undefined;
     this.state.pagePath = typeof state.pagePath === "string" ? state.pagePath : undefined;
@@ -438,7 +433,7 @@ export class TaskMainView extends ItemView {
       const control = (event.target as HTMLElement | null)?.closest?.("button, [role=button], [role=menuitem], [role=option], a, select, label");
       if ((key === "delete" || key === "backspace") && selected.length && !control && (mod || (!event.metaKey && !event.ctrlKey))) {
         event.preventDefault();
-        void this.commit(async () => { const paths = await this.plugin.store.bulkDelete(selected); this.clearSelection(); return paths; }, "Could not delete the tasks.", false);
+        void this.commit(async () => { const paths = await this.plugin.store.bulkDelete(selected); this.clearSelection(); return paths; }, t("error.deleteTasks"), false);
         return;
       }
       if (!mod) return;
@@ -448,7 +443,7 @@ export class TaskMainView extends ItemView {
       else if (key === "a" && this.visibleTasks.length) { event.preventDefault(); this.selection.select(this.visibleTasks); this.updateSelection(); }
       else if (key === "c" && selected.length) { event.preventDefault(); void this.copyTasks(selected); }
       else if (key === "v") { event.preventDefault(); void this.pasteTasks(); }
-      else if (key === "d" && selected.length) { event.preventDefault(); void this.commit(() => this.plugin.store.duplicate(selected), "Could not duplicate the tasks."); }
+      else if (key === "d" && selected.length) { event.preventDefault(); void this.commit(() => this.plugin.store.duplicate(selected), t("error.duplicateTasks")); }
     });
     this.unsubscribe = this.plugin.index.subscribe(() => this.scheduleRender());
     this.render();
@@ -606,7 +601,7 @@ export class TaskMainView extends ItemView {
       return;
     }
     if (this.state.mode === "smartLists" && !this.plugin.settings.smartLists.some(list => list.id === this.state.smartListId)) {
-      container.createDiv({ cls: "tm-empty", text: "This smart list no longer exists." });
+      container.createDiv({ cls: "tm-empty", text: t("error.smartListMissing") });
       return;
     }
     this.renderHeader(container);
@@ -678,7 +673,7 @@ export class TaskMainView extends ItemView {
     // Dropped after the last heading shown, a section goes above a hidden completed tasks section, which stays last.
     const last = hidden && this.plugin.index.headingsForPath(path).at(-1) === hidden ? hidden : undefined;
     const drag = new HeadingDragController(axis, (heading, before) => this.plugin.moveHeading(path, heading, before ?? last).catch((cause: unknown) => {
-      new Notice(cause instanceof Error ? cause.message : "Could not move the heading.");
+      new Notice(cause instanceof Error ? cause.message : t("error.moveHeading"));
       this.renderAfterDrag = true;
     }));
     drag.onIdle = () => this.renderDeferred();
@@ -698,10 +693,10 @@ export class TaskMainView extends ItemView {
     const anchor = this.content?.querySelector<HTMLElement>(".tm-page-title") ?? this.content;
     if (!path || !anchor) return;
     openChoicePopover({
-      anchor, label: "Add new heading", choices: [],
-      input: { placeholder: "Heading name", invalid: "", parse: text => text.trim() ? { value: text.trim(), label: `Add heading “${text.trim()}”`, icon: "heading" } : undefined },
+      anchor, label: t("command.addHeading"), choices: [],
+      input: { placeholder: t("heading.name"), invalid: "", parse: text => text.trim() ? { value: text.trim(), label: t("heading.add", { name: text.trim() }), icon: "heading" } : undefined },
       choose: name => void this.plugin.addHeading(path, name).then(() => this.revealHeading(name))
-        .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not add the heading."); })
+        .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.addHeading")); })
     });
   }
 
@@ -833,7 +828,7 @@ export class TaskMainView extends ItemView {
         openProject: (project, event) => this.openProject(project, event),
         resize: async (task, date, time, duration) => {
           const latest = this.plugin.index.taskById(task.id);
-          if (!latest) throw new Error("Task no longer exists. Refresh the view and try again.");
+          if (!latest) throw new Error(t("error.taskMissingRefresh"));
           await this.plugin.store.update(latest, { ...rescheduledDraft(latest, date, time), durationMinutes: duration });
           await this.plugin.index.refreshPath(latest.path);
         },
@@ -841,7 +836,7 @@ export class TaskMainView extends ItemView {
           const project = this.shownProjects.get(task.id);
           if (project) { await this.moveProject(project, date); return; }
           const selected = this.draggedTasks.length ? this.draggedTasks : [task];
-          const paths = await this.plugin.store.bulkChange(selected, original => rescheduledDraft(original, date, time), {}, `Rescheduled ${selected.length === 1 ? `“${selected[0].title}”` : `${selected.length} tasks`}`);
+          const paths = await this.plugin.store.bulkChange(selected, original => rescheduledDraft(original, date, time), {}, t("change.rescheduled", { tasks: taskSelectionLabel(selected) }));
           this.clearSelection();
           for (const path of paths) await this.plugin.index.refreshPath(path);
         }
@@ -898,10 +893,10 @@ export class TaskMainView extends ItemView {
       const target = { property: "date" as const, value: today };
       const todays = tasks.filter((task) => actionDate(task) === today);
       if (overdue.length) {
-        this.renderSection(container, "Overdue", overdue, "alert", { property: "date", value: addDays(today, -1) });
-        this.renderSection(container, "Today", todays, undefined, target);
+        this.renderSection(container, t("task.overdue"), overdue, "alert", { property: "date", value: addDays(today, -1) }, "Overdue");
+        this.renderSection(container, t("common.today"), todays, undefined, target, "Today");
       } else {
-        this.addMoveTarget("Today", target);
+        this.addMoveTarget(t("common.today"), target);
         this.renderTaskList(container, todays, target);
       }
     } else if (defaults.mode === "upcoming") {
@@ -931,8 +926,8 @@ export class TaskMainView extends ItemView {
       // Overdue shows only with something overdue.
       const overdue = tasks.filter(task => (actionDate(task) ?? today) < today);
       return [
-        ...overdue.length ? [{ title: "Overdue", tasks: overdue, target: { property: "date" as const, value: addDays(today, -1) }, alert: true }] : [],
-        { title: "Today", tasks: tasks.filter(task => actionDate(task) === today), target: { property: "date" as const, value: today } }
+        ...overdue.length ? [{ title: "Overdue", displayTitle: t("task.overdue"), tasks: overdue, target: { property: "date" as const, value: addDays(today, -1) }, alert: true }] : [],
+        { title: "Today", displayTitle: t("common.today"), tasks: tasks.filter(task => actionDate(task) === today), target: { property: "date" as const, value: today } }
       ];
     }
     if (defaults.mode === "upcoming") return kanbanColumns(tasks, "date");
@@ -965,8 +960,8 @@ export class TaskMainView extends ItemView {
     const { headings } = this.visibleHeadings(path, items);
     const unsectioned = bySection.get(undefined) ?? [];
     return [
-      ...projects.length ? [{ title: "Projects", tasks: projects }] : [],
-      ...unsectioned.length || !headings.length ? [{ title: "No section", tasks: unsectioned, target: { destination: path } }] : [],
+      ...projects.length ? [{ title: "Projects", displayTitle: t("common.projects"), tasks: projects }] : [],
+      ...unsectioned.length || !headings.length ? [{ title: "No section", displayTitle: t("group.missing.section"), tasks: unsectioned, target: { destination: path } }] : [],
       ...headings.map(heading => ({ title: heading.name, tasks: bySection.get(heading.line) ?? [], target: { destination: `${path}#${heading.name}` }, heading }))
     ];
   }
@@ -974,7 +969,7 @@ export class TaskMainView extends ItemView {
   private renderKanban(container: HTMLElement, tasks: Task[]): void {
     const columns = this.kanbanColumns(tasks);
     if (!columns.length) { this.renderEmpty(container); return; }
-    const board = container.createDiv({ cls: "tm-kanban", attr: { "aria-label": "Task board", "data-tm-scroll-key": "kanban" } });
+    const board = container.createDiv({ cls: "tm-kanban", attr: { "aria-label": t("board.title"), "data-tm-scroll-key": "kanban" } });
     // A note's headings drag sideways to put its sections in another order.
     const path = this.defaults.path;
     const drag = path && columns.filter(column => column.heading).length > 1 ? this.headingDragFor(path, "x", this.visibleHeadings(path, tasks).hidden) : undefined;
@@ -983,14 +978,15 @@ export class TaskMainView extends ItemView {
       const section = board.createEl("section", { cls: `tm-kanban-column${column.alert ? " is-alert" : ""}`, attr: { "data-tm-scroll-key": `kanban:${column.title}` } });
       const header = section.createDiv({ cls: "tm-kanban-column-header" });
       // Date columns are keyed by ISO date; show them in the user's format (Overdue and Today keep their names).
-      const title = column.target?.property && ["date", "scheduledDate", "deadline"].includes(column.target.property) && /^\d{4}-\d{2}-\d{2}$/.test(column.title)
+      const baseTitle = column.target?.property && ["date", "scheduledDate", "deadline"].includes(column.target.property) && /^\d{4}-\d{2}-\d{2}$/.test(column.title)
         ? formatDate(column.title, this.plugin.dateFormat()) : column.target?.property === "source" ? noteGroupName(column.title, this.plugin.settings.noteGroupLabel) : column.title;
+      const title = column.displayTitle ?? (column.target ? taskGroupLabel(baseTitle, column.target) : t("common.tasks"));
       header.createEl("h2", { text: title });
       if (column.heading) drag?.add(section, header, column.heading);
       this.renderGroupAddButton(header, title, column.target);
       if (column.target) { this.listDrag?.group(section, column.target); this.addMoveTarget(title, column.target); }
       this.renderTaskList(section, column.tasks, column.target);
-      if (!column.tasks.length) section.createDiv({ cls: "tm-kanban-empty", text: "No tasks" });
+      if (!column.tasks.length) section.createDiv({ cls: "tm-kanban-empty", text: t("common.noTasks") });
     }
   }
 
@@ -998,7 +994,7 @@ export class TaskMainView extends ItemView {
     const { headings, hidden } = this.visibleHeadings(path, items);
     // Subprojects (View options › Projects) are a group of their own, above the note's tasks.
     const projects = items.filter(item => this.shownProjects.has(item.id));
-    if (projects.length) this.renderSection(container, "Projects", projects);
+    if (projects.length) this.renderSection(container, t("common.projects"), projects, undefined, undefined, "Projects");
     const tasks = items.filter(item => !this.shownProjects.has(item.id));
     // One pass: filtering per heading is quadratic in notes with hundreds of sections.
     const bySection = new Map<number | undefined, Task[]>();
@@ -1031,7 +1027,7 @@ export class TaskMainView extends ItemView {
     const header = container.createDiv({ cls: "tm-view-header" });
     const titleGroup = header.createDiv({ cls: "tm-title-group" });
     if (this.state.projectPath && !this.state.pagePath) {
-      const back = titleGroup.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Back to projects" } });
+      const back = titleGroup.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("project.back") } });
       setIcon(back, "arrow-left");
       back.addEventListener("click", () => void this.plugin.openTaskView({ mode: "projects" }));
     }
@@ -1040,14 +1036,14 @@ export class TaskMainView extends ItemView {
     pageTitle(titleRow, this.getDisplayText());
     const project = this.taskSourcePath ? this.plugin.index.projects().find(project => project.path === this.taskSourcePath) : undefined;
     if (project) {
-      const more = titleRow.createEl("button", { cls: "clickable-icon tm-title-more", attr: { type: "button", "aria-label": "Project actions", title: "Project actions", "aria-haspopup": "menu", "data-tm-focus-key": "project-actions" } });
+      const more = titleRow.createEl("button", { cls: "clickable-icon tm-title-more", attr: { type: "button", "aria-label": t("project.actions"), title: t("project.actions"), "aria-haspopup": "menu", "data-tm-focus-key": "project-actions" } });
       setIcon(more, "more-horizontal");
       more.addEventListener("click", event => { event.stopPropagation(); this.openProjectMenu(project, more); });
     }
     // A smart list's title has its actions too: rename it, save the view's options into it, or delete it.
     const smartList = this.state.mode === "smartLists" ? this.plugin.settings.smartLists.find(list => list.id === this.state.smartListId) : undefined;
     if (smartList) {
-      const more = titleRow.createEl("button", { cls: "clickable-icon tm-title-more", attr: { type: "button", "aria-label": "Smart list actions", title: "Smart list actions", "aria-haspopup": "menu", "data-tm-focus-key": "smart-list-actions" } });
+      const more = titleRow.createEl("button", { cls: "clickable-icon tm-title-more", attr: { type: "button", "aria-label": t("smartList.actions"), title: t("smartList.actions"), "aria-haspopup": "menu", "data-tm-focus-key": "smart-list-actions" } });
       setIcon(more, "more-horizontal");
       more.addEventListener("click", event => { event.stopPropagation(); this.openSmartListMenu(smartList, more); });
     }
@@ -1220,23 +1216,23 @@ export class TaskMainView extends ItemView {
     const rect = anchor.getBoundingClientRect();
     const save = (draft: SmartListDraft, done: string): void => {
       void this.plugin.saveSmartList(draft, list.id).then(() => new Notice(done))
-        .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not save the smart list."); });
+        .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.saveSmartList")); });
     };
     anchor.setAttribute("aria-expanded", "true");
     const menu = openActionMenu({
-      doc: anchor.ownerDocument, at: { x: rect.left, y: rect.bottom + 4 }, label: "Smart list actions", returnFocus: anchor, anchor,
+      doc: anchor.ownerDocument, at: { x: rect.left, y: rect.bottom + 4 }, label: t("smartList.actions"), returnFocus: anchor, anchor,
       onClose: () => anchor.setAttribute("aria-expanded", "false"),
       entries: [
-        { kind: "submenu", label: "Rename", icon: "pencil", key: "n", open: target => {
+        { kind: "submenu", label: t("common.rename"), icon: "pencil", key: "n", open: target => {
           openChoicePopover({
-            anchor: target, beside: true, label: "Rename smart list", choices: [],
-            input: { placeholder: "Smart list name", value: list.name, invalid: "", parse: text => text && text !== list.name ? { value: text, label: `Rename to “${text}”` } : undefined },
-            choose: name => { menu.close(); save({ ...smartListDraft(list), name }, `Renamed to “${name}”`); }
+            anchor: target, beside: true, label: t("smartList.rename"), choices: [],
+            input: { placeholder: t("smartList.name"), value: list.name, invalid: "", parse: text => text && text !== list.name ? { value: text, label: t("common.renameTo", { name: text }) } : undefined },
+            choose: name => { menu.close(); save({ ...smartListDraft(list), name }, t("smartList.renamed", { name })); }
           });
         } },
-        { kind: "item", label: "Update view options", icon: "refresh-cw", key: "u", run: () => this.updateSmartList(list) },
+        { kind: "item", label: t("smartList.updateOptions"), icon: "refresh-cw", key: "u", run: () => this.updateSmartList(list) },
         { kind: "separator" },
-        { kind: "item", label: "Delete smart list", icon: "trash-2", danger: true, run: () => this.confirmDeleteSmartList(list) }
+        { kind: "item", label: t("command.deleteSmartList"), icon: "trash-2", danger: true, run: () => this.confirmDeleteSmartList(list) }
       ]
     });
   }
@@ -1250,15 +1246,15 @@ export class TaskMainView extends ItemView {
   /** Saves the view's options into its smart list (its title's menu, or View options › Update smart list). */
   private updateSmartList(list: SmartList): void {
     const draft = this.smartListAsShown(list);
-    if (JSON.stringify(draft) === JSON.stringify(smartListDraft(list))) { new Notice(`“${list.name}” already has these view options`); return; }
-    void this.plugin.saveSmartList(draft, list.id).then(() => new Notice(`Updated “${list.name}” with the current view options`))
-      .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not save the smart list."); });
+    if (JSON.stringify(draft) === JSON.stringify(smartListDraft(list))) { new Notice(t("smartList.optionsUnchanged", { name: list.name })); return; }
+    void this.plugin.saveSmartList(draft, list.id).then(() => new Notice(t("smartList.optionsUpdated", { name: list.name })))
+      .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.saveSmartList")); });
   }
 
   private confirmDeleteSmartList(list: SmartList): void {
     openConfirm(this.app, {
-      title: `Delete “${list.name}”?`, message: "Its filters, sorting and grouping are removed. Your tasks are not changed.", confirm: "Delete smart list", danger: true,
-      run: () => void this.plugin.deleteSmartList(list.id).catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not delete the smart list."); })
+      title: t("common.confirmDelete", { name: list.name }), message: t("smartList.deleteDetails"), confirm: t("command.deleteSmartList"), danger: true,
+      run: () => void this.plugin.deleteSmartList(list.id).catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.deleteSmartList")); })
     });
   }
 
@@ -1294,8 +1290,8 @@ export class TaskMainView extends ItemView {
     const folded = this.plugin.settings.foldedDescriptions.includes(project.path);
     card.toggleClass("is-folded", folded);
     const fold = card.createEl("button", { cls: "clickable-icon tm-fold-toggle tm-description-fold", attr: {
-      type: "button", "aria-expanded": String(!folded), "aria-label": folded ? "Expand description" : "Collapse description",
-      title: folded ? "Expand" : "Collapse", "data-tm-focus-key": "project-description-fold"
+      type: "button", "aria-expanded": String(!folded), "aria-label": folded ? t("project.expandDescription") : t("project.collapseDescription"),
+      title: folded ? t("common.expand") : t("common.collapse"), "data-tm-focus-key": "project-description-fold"
     } });
     setIcon(fold, "chevron-right");
     fold.addEventListener("click", event => {
@@ -1310,7 +1306,7 @@ export class TaskMainView extends ItemView {
     card.createSpan({ cls: "tm-project-description-text", text: project.description });
     card.setAttribute("role", "button");
     card.setAttribute("tabindex", "0");
-    card.setAttribute("aria-label", "Edit description");
+    card.setAttribute("aria-label", t("project.editDescription"));
     card.setAttribute("data-tm-focus-key", "project-description");
     card.onclick = event => {
       // A selection being made, or a link clicked, is not a request to edit.
@@ -1345,7 +1341,7 @@ export class TaskMainView extends ItemView {
     card.onclick = null;
     card.onkeydown = null;
     const original = project.description ?? "";
-    const field = card.createEl("textarea", { cls: "tm-project-description-input", attr: { "aria-label": "Description", placeholder: "Add a description", rows: "3" } });
+    const field = card.createEl("textarea", { cls: "tm-project-description-input", attr: { "aria-label": t("property.description"), placeholder: t("project.addADescription"), rows: "3" } });
     field.value = original;
     const fit = (): void => { field.setCssStyles({ height: "auto" }); field.setCssStyles({ height: `${field.scrollHeight}px` }); };
     let cancelled = false;
@@ -1356,7 +1352,7 @@ export class TaskMainView extends ItemView {
       if (cancelled || text === original.trim()) { this.renderHeaderDescription(latest); return; }
       this.renderHeaderDescription({ ...latest, description: text || undefined });
       void this.plugin.setProjectDescription(project.path, text).catch((cause: unknown) => {
-        new Notice(cause instanceof Error ? cause.message : "Could not save the description.");
+        new Notice(cause instanceof Error ? cause.message : t("error.saveDescription"));
         this.renderHeaderDescription(latest);
       });
     };
@@ -1373,14 +1369,14 @@ export class TaskMainView extends ItemView {
 
   /** What the View default grouping groups this view's tasks by (see renderTaskLayouts and kanbanColumns). */
   private defaultGroupLabel(): string {
-    if (this.isProjectsView) return "Status";
-    if (this.layout === "calendar") return "None";
+    if (this.isProjectsView) return t("property.status");
+    if (this.layout === "calendar") return t("common.none");
     const { mode, path } = this.defaults;
-    if (path) return "Heading";
-    if (mode === "today") return "Overdue and today";
-    if (mode === "upcoming") return "Action date";
-    if (mode === "all") return "Note";
-    return "None";
+    if (path) return t("property.section");
+    if (mode === "today") return t("task.overdueAndToday");
+    if (mode === "upcoming") return t("property.date");
+    if (mode === "all") return t("common.note");
+    return t("common.none");
   }
 
   /**
@@ -1388,7 +1384,7 @@ export class TaskMainView extends ItemView {
    * view is scrolled (it stays in the view, to keep its focus as the view redraws).
    */
   private renderFilters(container: HTMLElement): void {
-    const toggle = this.optionsToggle = this.addAction("list-filter", "View options: filter, sort, and group", () => {});
+    const toggle = this.optionsToggle = this.addAction("list-filter", t("viewOptions.open"), () => {});
     toggle.addClass("tm-filter-toggle");
     toggle.setAttribute("data-tm-focus-key", "view-options");
     const projects = this.isProjectsView;
@@ -1396,8 +1392,8 @@ export class TaskMainView extends ItemView {
       underToggle: true,
       // The Projects view has a Gantt in place of a calendar.
       layouts: {
-        options: projects ? [["list", "List", "list"], ["kanban", "Kanban", "columns-3"], ["gantt", "Gantt", "chart-gantt"]]
-          : [["list", "List", "list"], ["calendar", "Calendar", "calendar-days"], ["kanban", "Kanban", "columns-3"]],
+        options: projects ? [["list", t("common.list"), "list"], ["kanban", t("common.kanban"), "columns-3"], ["gantt", t("common.gantt"), "chart-gantt"]]
+          : [["list", t("common.list"), "list"], ["calendar", t("common.calendar"), "calendar-days"], ["kanban", t("common.kanban"), "columns-3"]],
         current: () => this.isGantt ? "gantt" : this.layout,
         choose: layout => {
           if (layout === "gantt") {
@@ -1464,23 +1460,23 @@ export class TaskMainView extends ItemView {
       : this.pagePath ? { mode: "project", path: this.pagePath }
       : mode === "inbox" || mode === "today" || mode === "upcoming" ? { mode } : undefined;
     openChoicePopover({
-      anchor, label: "Convert to smart list", choices: [],
-      input: { placeholder: "Name the smart list", invalid: "", parse: text => text ? { value: text, label: `Create smart list “${text}”` } : undefined },
+      anchor, label: t("smartList.convert"), choices: [],
+      input: { placeholder: t("smartList.promptName"), invalid: "", parse: text => text ? { value: text, label: t("smartList.create", { name: text }) } : undefined },
       choose: name => {
         const draft: SmartListDraft = { name, filters: cloneTaskFilters(this.propertyFilters), sort: this.sort, descending: this.descending, grouping: this.grouping,
           ...(this.showProjects ? {} : { showProjects: false }), ...(scope ? { scope } : {}) };
         void this.plugin.saveSmartList(draft)
           .then(list => this.plugin.openTaskView({ mode: "smartLists", smartListId: list.id }))
-          .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not create the smart list."); });
+          .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.createSmartList")); });
       }
     });
   }
 
   private renderSmartLists(container: HTMLElement): void {
     const header = container.createDiv({ cls: "tm-view-header" });
-    pageTitle(header, "Smart Lists");
+    pageTitle(header, viewLabel("smartLists"));
     const lists = this.plugin.settings.smartLists;
-    if (!lists.length) container.createDiv({ cls: "tm-empty", text: "No smart lists yet. In any view, set its filters, sorting and grouping, then choose Convert to smart list at the bottom of View options." });
+    if (!lists.length) container.createDiv({ cls: "tm-empty", text: t("smartList.empty") });
     const entries = container.createDiv({ cls: "tm-task-list", attr: { role: "list" } });
     for (const list of lists) {
       const row = entries.createDiv({ cls: "tm-task-row tm-project-row is-single-line", attr: { role: "listitem" } });
@@ -1510,8 +1506,8 @@ export class TaskMainView extends ItemView {
       menu: (project, at, anchor) => this.openProjectMenu(project, anchor, at),
       update: async (project, changes) => {
         const file = this.app.vault.getAbstractFileByPath(project.path);
-        if (!(file instanceof TFile)) throw new Error("Project note no longer exists.");
-        await this.plugin.store.updateFrontmatter(file, (frontmatter: Record<string, unknown>) => updateProjectDates(frontmatter, changes, project, this.plugin.dateFormat()), `Changed dates of “${project.name}”`);
+        if (!(file instanceof TFile)) throw new Error(t("error.projectMissing"));
+        await this.plugin.store.updateFrontmatter(file, (frontmatter: Record<string, unknown>) => updateProjectDates(frontmatter, changes, project, this.plugin.dateFormat()), t("change.projectDates", { name: project.name }));
         await this.plugin.index.refreshPath(project.path);
       }
     });
@@ -1528,8 +1524,8 @@ export class TaskMainView extends ItemView {
     } else if (project.deadline && project.deadline !== date) changes.deadline = date;
     else return;
     const file = this.app.vault.getAbstractFileByPath(project.path);
-    if (!(file instanceof TFile)) throw new Error("Project note no longer exists.");
-    await this.plugin.store.updateFrontmatter(file, (frontmatter: Record<string, unknown>) => updateProjectDates(frontmatter, changes, project, this.plugin.dateFormat()), `Changed dates of “${project.name}”`);
+    if (!(file instanceof TFile)) throw new Error(t("error.projectMissing"));
+    await this.plugin.store.updateFrontmatter(file, (frontmatter: Record<string, unknown>) => updateProjectDates(frontmatter, changes, project, this.plugin.dateFormat()), t("change.projectDates", { name: project.name }));
     await this.plugin.index.refreshPath(project.path);
   }
 
@@ -1559,7 +1555,7 @@ export class TaskMainView extends ItemView {
       else if (!moved && this.isWithinProject(project.path, near.path)) parent = near.parentPath ?? "";
       else if (!moved && nested(project)) parent = "";
       if (parent !== undefined && parent !== (project.parentPath ?? "")) {
-        if (parent && this.isWithinProject(parent, project.path)) { new Notice("A project can't go inside its own subproject."); return; }
+        if (parent && this.isWithinProject(parent, project.path)) { new Notice(t("error.projectInsideChild")); return; }
         change.parent = parent;
       }
     }
@@ -1576,7 +1572,7 @@ export class TaskMainView extends ItemView {
         else change[property === "deadline" ? "deadline" : "date"] = value;
       }
     } else if (moved && !near) {
-      new Notice("Projects move between groups of a status, a priority or a date.");
+      new Notice(t("error.invalidProjectGroup"));
       return;
     }
     if (Object.keys(change).length) await this.plugin.updateProject(project.path, draft => ({ ...draft, ...change }));
@@ -1635,7 +1631,7 @@ export class TaskMainView extends ItemView {
     // A group of projects has no tasks to add.
     if (this.isProjectsView) return;
     const add = parent.createEl("button", { cls: "clickable-icon tm-group-add-task", attr: {
-      type: "button", "aria-label": `Add task to ${title}`, title: `Add task to ${title}`
+      type: "button", "aria-label": t("group.addTask", { title }), title: t("group.addTask", { title })
     } });
     setIcon(add, "plus");
     add.addEventListener("click", event => { event.stopPropagation(); this.addToGroup(target); });
@@ -1647,14 +1643,15 @@ export class TaskMainView extends ItemView {
     this.newTask(draftForGroup(blank, target));
   }
 
-  private renderSection(container: HTMLElement, title: string, tasks: Task[], variant?: "alert", target?: ListDropGroup): void {
+  private renderSection(container: HTMLElement, title: string, tasks: Task[], variant?: "alert", target?: ListDropGroup, key = title): void {
     if (!tasks.length && !target) return;
     const section = container.createEl("section", { cls: `tm-section${variant ? ` is-${variant}` : ""}` });
     const heading = section.createEl("h2");
-    heading.createSpan({ text: title });
-    this.renderGroupAddButton(heading, title, target);
-    if (target) { this.listDrag?.group(section, target); this.addMoveTarget(title, target); }
-    if (!this.renderGroupFold(section, heading, `group:${title}`, title)) this.renderTaskList(section, tasks, target);
+    const label = taskGroupLabel(title, target);
+    heading.createSpan({ text: label });
+    this.renderGroupAddButton(heading, label, target);
+    if (target) { this.listDrag?.group(section, target); this.addMoveTarget(label, target); }
+    if (!this.renderGroupFold(section, heading, `group:${key}`, label)) this.renderTaskList(section, tasks, target);
   }
 
   /** Folds a group from a chevron before its heading; returns whether it is folded (its tasks then stay hidden). */
@@ -1663,7 +1660,7 @@ export class TaskMainView extends ItemView {
     const folded = this.folded.has(key);
     section.toggleClass("is-folded", folded);
     const button = heading.createEl("button", { cls: "clickable-icon tm-fold-toggle tm-group-fold", attr: {
-      type: "button", "aria-expanded": String(!folded), "aria-label": `${folded ? "Unfold" : "Fold"} ${title}`, title: folded ? "Unfold" : "Fold", "data-tm-focus-key": `fold:${key}`
+      type: "button", "aria-expanded": String(!folded), "aria-label": `${folded ? t("group.unfold") : t("group.fold")} ${title}`, title: folded ? t("group.unfold") : t("group.fold"), "data-tm-focus-key": `fold:${key}`
     } });
     setIcon(button, "chevron-right");
     button.addEventListener("click", event => { event.stopPropagation(); this.toggleFold(key); });
@@ -1743,7 +1740,7 @@ export class TaskMainView extends ItemView {
       });
       this.updateSelection();
       this.updateRoving();
-      this.announce(`Showing ${rendered - before} more tasks`);
+      this.announce(t("view.showedMore", { count: rendered - before }));
       return first;
     });
   }
@@ -1751,7 +1748,7 @@ export class TaskMainView extends ItemView {
   private renderShowMore(container: HTMLElement, key: string, remaining: () => number, load: (count: number) => HTMLElement | undefined): void {
     const generation = this.renderGeneration;
     const more = container.createEl("button", { cls: "tm-show-more-tasks", attr: { type: "button", "data-tm-focus-key": `show-more:${key}` } });
-    const label = (): void => { more.setText(`Show ${Math.min(ROW_PAGE, remaining())} more (${remaining()} hidden)`); };
+    const label = (): void => { more.setText(t("view.showMore", { count: Math.min(ROW_PAGE, remaining()), hidden: remaining() })); };
     let observer: IntersectionObserver | undefined;
     const next = (): void => {
       // An observer entry queued before a re-render must not append rows to the new one.
@@ -1780,7 +1777,7 @@ export class TaskMainView extends ItemView {
       const selected = this.draggedTasks.length ? this.draggedTasks : [original];
       for (const task of selected) {
         const current = this.plugin.index.taskById(task.id);
-        if (!current || current.raw !== task.raw) throw new Error("Task changed while dragging. Refresh and try again.");
+        if (!current || current.raw !== task.raw) throw new Error(t("error.taskChangedWhileDragging"));
       }
       // A board column for a property value takes the task at its own place in its note; a column for a
       // note or section is a place in the note, so the drop's position there is kept.
@@ -1792,7 +1789,7 @@ export class TaskMainView extends ItemView {
         placement = undefined;
       }
       const anchor = originalAnchor ? this.plugin.index.taskById(originalAnchor.id) : undefined;
-      if (originalAnchor && (!anchor || anchor.raw !== originalAnchor.raw)) throw new Error("Drop target changed while dragging. Refresh and try again.");
+      if (originalAnchor && (!anchor || anchor.raw !== originalAnchor.raw)) throw new Error(t("error.dropTargetChanged"));
       // The moved tasks stay selected when they were; dragging an unselected task leaves the selection alone.
       const kept = this.getSelectedTasks();
       const moved = selected.every(task => kept.some(item => item.id === task.id));
@@ -1805,7 +1802,7 @@ export class TaskMainView extends ItemView {
       // Index updates refresh the results; a new sort order also changes the filter panel.
       if (resort) this.render();
     } catch (cause) {
-      new Notice(cause instanceof Error ? cause.message : "Could not move selected tasks.");
+      new Notice(cause instanceof Error ? cause.message : t("error.moveSelectedTasks"));
     } finally { this.draggedTasks = []; }
   }
 
@@ -1856,8 +1853,8 @@ export class TaskMainView extends ItemView {
     if (property === "project") this.editors.project(tasks, anchor);
     else if (property === "status") {
       openChoicePopover({
-        anchor, label: "Status", selected: tasks.every(task => task.status === tasks[0].status) ? tasks[0].status : undefined, cycleKey: "s",
-        choices: TASK_STATUSES.map(status => ({ value: status, label: STATUS_LABELS[status], icon: STATUS_ICONS[status] })),
+        anchor, label: t("property.status"), selected: tasks.every(task => task.status === tasks[0].status) ? tasks[0].status : undefined, cycleKey: "s",
+        choices: TASK_STATUSES.map(status => ({ value: status, label: statusLabel(status), icon: STATUS_ICONS[status] })),
         choose: value => this.setTaskStatus(tasks, value as TaskStatus)
       });
     } else if (!this.openPropertyEditor(tasks, property, anchor) && tasks.length === 1) this.openTaskEditor(tasks[0], property);
@@ -1909,18 +1906,18 @@ export class TaskMainView extends ItemView {
       pickDate: anchor => void this.editors.date(tasks, "scheduledDate", anchor, true, () => menu.close()),
       setPriority: priority => void this.commit(() => this.plugin.store.bulkUpdate(tasks.filter(item => item.priority !== priority), { priority })),
       submenus: [
-        { label: "Project", icon: "folder-input", key: "g", open: anchor => this.editors.project(tasks, anchor, true, () => menu.close()) },
-        { label: "Deadline", icon: "flag", key: "D", open: anchor => void this.editors.date(tasks, "deadline", anchor, true, () => menu.close()) },
-        { label: "Tags", icon: "tag", key: "t", open: anchor => this.editors.tags(tasks, anchor, true) },
-        { label: "Repeat", icon: "repeat", key: "r", open: anchor => this.editors.repeat(tasks, anchor, true, () => menu.close()) },
-        { label: "Status", icon: "circle-dot", key: "s", open: anchor => this.editors.status(task, tasks, anchor, () => menu.close()) }
+        { label: t("common.project"), icon: "folder-input", key: "g", open: anchor => this.editors.project(tasks, anchor, true, () => menu.close()) },
+        { label: t("property.deadline"), icon: "flag", key: "D", open: anchor => void this.editors.date(tasks, "deadline", anchor, true, () => menu.close()) },
+        { label: t("property.tags"), icon: "tag", key: "t", open: anchor => this.editors.tags(tasks, anchor, true) },
+        { label: t("property.repeat"), icon: "repeat", key: "r", open: anchor => this.editors.repeat(tasks, anchor, true, () => menu.close()) },
+        { label: t("property.status"), icon: "circle-dot", key: "s", open: anchor => this.editors.status(task, tasks, anchor, () => menu.close()) }
       ],
-      duplicate: () => void this.commit(() => this.plugin.store.duplicate(tasks), "Could not duplicate the task."),
+      duplicate: () => void this.commit(() => this.plugin.store.duplicate(tasks), t("error.duplicateTask")),
       delete: () => void this.commit(async () => {
         const paths = await this.plugin.store.bulkDelete(tasks);
         this.clearSelection();
         return paths;
-      }, "Could not delete the task.", false)
+      }, t("error.deleteTask"), false)
     });
   }
 
@@ -1928,9 +1925,9 @@ export class TaskMainView extends ItemView {
   private async copyTasks(tasks: Task[]): Promise<void> {
     try {
       await navigator.clipboard.writeText(await this.plugin.store.copyTasks(tasks));
-      this.announce(`Copied ${tasks.length === 1 ? taskTitleLabel(tasks[0].title) : `${tasks.length} tasks`}`);
+      this.announce(t("notice.copied", { tasks: tasks.length === 1 ? taskTitleLabel(tasks[0].title) : t("common.taskCount", { count: tasks.length }) }));
     } catch (cause) {
-      new Notice(cause instanceof Error ? cause.message : "Could not copy the tasks.");
+      new Notice(cause instanceof Error ? cause.message : t("error.copyTasks"));
     }
   }
 
@@ -1943,14 +1940,14 @@ export class TaskMainView extends ItemView {
       const text = await navigator.clipboard.readText();
       const after = this.getSelectedTasks().at(-1);
       const pasted = await this.plugin.store.pasteTasks(text, after ? { after } : { destination: this.plugin.newTaskDraft(this.state).destination });
-      if (!pasted) { new Notice("There are no tasks on the clipboard to paste."); return; }
+      if (!pasted) { new Notice(t("error.clipboardEmpty")); return; }
       await this.plugin.index.refreshPath(pasted.path);
       const tasks = this.plugin.index.tasksForPath(pasted.path).filter(task => task.line >= pasted.from && task.line < pasted.to);
       const top = Math.min(...tasks.map(task => task.indent));
       this.selection.select(tasks.filter(task => task.indent === top));
       this.updateSelection();
     } catch (cause) {
-      new Notice(cause instanceof Error ? cause.message : "Could not paste the tasks.");
+      new Notice(cause instanceof Error ? cause.message : t("error.pasteTasks"));
     }
   }
 
@@ -1958,7 +1955,7 @@ export class TaskMainView extends ItemView {
    * Writes a change, then refreshes the notes it touched; a failure shows as a notice. The selection is
    * kept, as the tasks now read (in `moveTo` when they moved there); `false` for tasks that are gone.
    */
-  private async commit(write: () => Promise<string[]>, failure = "Could not update the task.", keep: { moveTo?: string } | false = {}): Promise<void> {
+  private async commit(write: () => Promise<string[]>, failure = t("error.updateTask"), keep: { moveTo?: string } | false = {}): Promise<void> {
     const selected = keep ? this.getSelectedTasks() : [];
     try {
       for (const path of await write()) await this.plugin.index.refreshPath(path);
@@ -2006,7 +2003,7 @@ export class TaskMainView extends ItemView {
     this.draggedTasks = [];
     if (target.kind === "schedule") {
       const { date, time } = target;
-      const label = `${date ? "Rescheduled" : "Took the dates off"} ${tasks.length === 1 ? `“${tasks[0].title}”` : `${tasks.length} tasks`}`;
+      const label = t(date ? "change.rescheduled" : "change.datesRemoved", { tasks: taskSelectionLabel(tasks) });
       await this.commit(() => this.plugin.store.bulkChange(tasks, task => date ? rescheduledDraft(task, date, time) : draftForGroup(task, { property: "date" }), {}, label));
     } else if (target.kind === "today") {
       const today = todayIso();
@@ -2018,7 +2015,7 @@ export class TaskMainView extends ItemView {
     } else {
       const path = target.kind === "inbox" ? this.plugin.settings.inboxPath : target.path;
       const moving = tasks.filter(task => task.path !== path);
-      if (moving.length) await this.commit(() => this.plugin.store.bulkUpdate(moving, { destination: path }), "Could not move the task.", { moveTo: path });
+      if (moving.length) await this.commit(() => this.plugin.store.bulkUpdate(moving, { destination: path }), t("error.moveTask"), { moveTo: path });
     }
   }
 
@@ -2120,7 +2117,7 @@ export class TaskMainView extends ItemView {
       if (selected) selectedRows.add(row);
       // A hidden marker, not an aria-label: a label would replace the row's dates and tags for screen readers.
       const marker = row.querySelector?.(".tm-selected-marker");
-      if (marker) marker.textContent = selected ? "Selected" : "";
+      if (marker) marker.textContent = selected ? t("task.selected") : "";
     }
     // A selected row that the next row's selection continues squares off where they meet.
     for (const rows of this.selectionRows.values()) for (const row of rows) {
@@ -2259,9 +2256,9 @@ export class TaskMainView extends ItemView {
       void this.dropListTask(task, group);
     };
     for (const { title, target } of this.moveTargets.values()) {
-      menu.addItem(item => item.setTitle(`Move to ${title}`).setIcon("arrow-right").onClick(() => move(target)));
+      menu.addItem(item => item.setTitle(t("task.moveTo", { title })).setIcon("arrow-right").onClick(() => move(target)));
     }
-    if (!this.moveTargets.size) menu.addItem(item => item.setTitle("Nowhere to move to in this view").setIcon("arrow-right").setDisabled(true));
+    if (!this.moveTargets.size) menu.addItem(item => item.setTitle(t("error.noMoveTargets")).setIcon("arrow-right").setDisabled(true));
     const rect = row.getBoundingClientRect();
     menu.showAtPosition({ x: rect.left, y: rect.bottom });
   }
@@ -2273,8 +2270,11 @@ export class TaskMainView extends ItemView {
     void this.plugin.store.setStatus(tasks, status).then(async paths => {
       for (const path of paths) await this.plugin.index.refreshPath(path);
       this.reselect(selected);
-      this.announce(`${tasks.length === 1 ? taskTitleLabel(task.title) : `${tasks.length} tasks`}: ${STATUS_LABELS[status].toLowerCase()}`);
-    }).catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not update the task."); });
+      this.announce(t("notice.statusChanged", {
+        tasks: tasks.length === 1 ? taskTitleLabel(task.title) : t("common.taskCount", { count: tasks.length }),
+        status: statusLabel(status).toLocaleLowerCase(getLocale())
+      }));
+    }).catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.updateTask")); });
   }
 
   private depthWithin(task: Task, visibleIds: Set<string>): number {
@@ -2333,7 +2333,7 @@ export class TaskMainView extends ItemView {
         pending = false;
         checkbox.checked = !checkbox.checked;
         checkbox.removeAttribute("aria-busy");
-        new Notice(cause instanceof Error ? cause.message : "Could not update the task.");
+        new Notice(cause instanceof Error ? cause.message : t("error.updateTask"));
       });
     });
     this.listDrag?.row(row, primary, task, target);
@@ -2341,7 +2341,7 @@ export class TaskMainView extends ItemView {
       // Routine-note repeats get an icon; inline `every …` repeats show a Repeat pill in the details instead.
       // (In the Things style the repeat icon is the task's checkbox.)
       if (!things && recurringFile(this.app, task)) {
-        const icon = primary.createSpan({ cls: "tm-task-recurring", attr: { role: "img", "aria-label": "Recurring task", title: "Recurring task" } });
+        const icon = primary.createSpan({ cls: "tm-task-recurring", attr: { role: "img", "aria-label": t("task.recurring"), title: t("task.recurring") } });
         setIcon(icon, "repeat-2");
       }
     } catch { /* Ambiguous recurring links remain editable through the task editor. */ }
@@ -2375,7 +2375,8 @@ export class TaskMainView extends ItemView {
     const folded = this.folded.has(key);
     row.toggleClass("is-folded", folded);
     const fold = row.createEl("button", { cls: "clickable-icon tm-fold-toggle tm-row-fold", attr: {
-      type: "button", "aria-expanded": String(!folded), "aria-label": `${folded ? "Show" : "Hide"} ${children} of ${taskTitleLabel(task.title)}`, title: `${folded ? "Show" : "Hide"} ${children}`, "data-tm-focus-key": "fold"
+      type: "button", "aria-expanded": String(!folded), title: t(`task.${children}.${folded ? "show" : "hide"}`), "data-tm-focus-key": "fold",
+      "aria-label": t(`task.${children}.${folded ? "showFor" : "hideFor"}`, { title: taskTitleLabel(task.title) })
     } });
     setIcon(fold, "chevron-right");
     fold.addEventListener("click", event => { event.stopPropagation(); this.toggleFold(key); });
@@ -2481,7 +2482,7 @@ export class TaskMainView extends ItemView {
       const saved = this.plugin.index.taskById(card.id);
       if (this.expanded?.id === card.id && saved?.title === draft.title) this.cardSource = cardSource(saved);
     } catch (cause) {
-      new Notice(cause instanceof Error ? cause.message : "Could not save the task.");
+      new Notice(cause instanceof Error ? cause.message : t("error.saveTask"));
     }
   }
 
@@ -2521,7 +2522,7 @@ export class TaskMainView extends ItemView {
       change: draft => { if (this.expanded?.id === task.id) this.expanded = { id: task.id, ...draft }; },
       toggle: (item, completed) => {
         void this.plugin.store.toggle(item, completed).catch((cause: unknown) => {
-          new Notice(cause instanceof Error ? cause.message : "Could not update the task.");
+          new Notice(cause instanceof Error ? cause.message : t("error.updateTask"));
         });
       },
       edit: property => void this.editFromCard(task.id, property),
@@ -2533,7 +2534,7 @@ export class TaskMainView extends ItemView {
         if (draftMatchesTask(child, draft)) return;
         void this.plugin.store.update(child, { ...draft, sortProperties: true })
           .then(() => this.plugin.index.refreshPath(child.path))
-          .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not rename the subtask."); });
+          .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.renameSubtask")); });
       },
       addChild: (title, after, next) => void this.addCardSubtask(task.id, title, after, next),
       // One after another, so quick changes in the tag list each see the last one.
@@ -2592,7 +2593,7 @@ export class TaskMainView extends ItemView {
     const task = this.plugin.index.taskById(id);
     if (!task) return;
     openChoicePopover({
-      anchor, label: "Move to project", choices: this.editors.projectChoices(task.path), selected: task.path,
+      anchor, label: t("task.moveToProject"), choices: this.editors.projectChoices(task.path), selected: task.path,
       input: this.editors.projectSearch(path => void this.moveCardTask(id, path)), choose: path => void this.moveCardTask(id, path)
     });
   }
@@ -2607,9 +2608,9 @@ export class TaskMainView extends ItemView {
       if (this.expanded?.id === id) this.expanded = undefined;
       await this.plugin.index.refreshPath(task.path);
       await this.plugin.index.refreshPath(path);
-      new Notice(`Moved to ${path.replace(/\.md$/i, "").split("/").pop()}`);
+      new Notice(t("notice.movedTo", { destination: path.replace(/\.md$/i, "").split("/").pop() ?? path }));
     } catch (cause) {
-      new Notice(cause instanceof Error ? cause.message : "Could not move the task.");
+      new Notice(cause instanceof Error ? cause.message : t("error.moveTask"));
     }
   }
 
@@ -2624,7 +2625,7 @@ export class TaskMainView extends ItemView {
       await this.plugin.store.update(task, { ...draftFromTask(task), tags: task.tags.filter(item => item !== tag) });
       await this.plugin.index.refreshPath(task.path);
     } catch (cause) {
-      new Notice(cause instanceof Error ? cause.message : "Could not remove the tag.");
+      new Notice(cause instanceof Error ? cause.message : t("error.removeTag"));
     }
   }
 
@@ -2639,7 +2640,7 @@ export class TaskMainView extends ItemView {
       await this.plugin.store.update(task, { ...draftFromTask(task), tags: next });
       await this.plugin.index.refreshPath(task.path);
     } catch (cause) {
-      new Notice(cause instanceof Error ? cause.message : "Could not add the tag.");
+      new Notice(cause instanceof Error ? cause.message : t("error.addTag"));
     }
   }
 
@@ -2656,7 +2657,7 @@ export class TaskMainView extends ItemView {
       if (following()) this.expanded = { ...this.expanded!, subtask: { after: `${parent.path}:${line}`, text: this.expanded!.subtask?.text ?? "" } };
       await this.plugin.index.refreshPath(parent.path);
     } catch (cause) {
-      new Notice(cause instanceof Error ? cause.message : "Could not add the subtask.");
+      new Notice(cause instanceof Error ? cause.message : t("error.addSubtask"));
       // The line waiting for it takes the next one again.
       if (following()) this.renderTaskResults();
       return;
@@ -2712,6 +2713,7 @@ export class TaskMainView extends ItemView {
       start = undefined; swiping = false; offset = 0;
       row.removeClass("is-swiping", "is-swipe-armed");
       row.removeAttribute("data-swipe");
+      row.removeAttribute("data-swipe-label");
       row.style.removeProperty("--tm-swipe-offset");
     };
     row.addEventListener("pointerdown", event => {
@@ -2734,7 +2736,9 @@ export class TaskMainView extends ItemView {
       event.preventDefault();
       offset = Math.max(-SWIPE_MAX, Math.min(SWIPE_MAX, dx));
       row.style.setProperty("--tm-swipe-offset", `${offset}px`);
-      row.setAttribute("data-swipe", offset < 0 ? "actions" : this.selection.has(task) ? "deselect" : "select");
+      const action = offset < 0 ? "actions" : this.selection.has(task) ? "deselect" : "select";
+      row.setAttribute("data-swipe", action);
+      row.setAttribute("data-swipe-label", t(`swipe.${action}`));
       row.toggleClass("is-swipe-armed", Math.abs(offset) >= SWIPE_COMMIT);
     });
     // Keep Obsidian's own mobile swipe gestures (such as opening a sidebar) from also reacting.
@@ -2774,17 +2778,17 @@ export class TaskMainView extends ItemView {
     if (this.isProjectsView) {
       setIcon(icon, "target");
       if (this.plugin.index.projects().length) {
-        empty.createEl("h3", { text: "Nothing here" });
-        empty.createEl("p", { text: "No projects match the current filters." });
+        empty.createEl("h3", { text: t("view.empty") });
+        empty.createEl("p", { text: t("view.noProjectsMatch") });
       } else {
-        empty.createEl("h3", { text: "No projects yet" });
-        empty.createEl("p", { text: "Add #project to a note or include project in its frontmatter tags." });
+        empty.createEl("h3", { text: t("navigation.emptyProjects") });
+        empty.createEl("p", { text: t("view.createProjectHint") });
       }
       return;
     }
     setIcon(icon, "circle-check-big");
-    empty.createEl("h3", { text: "Nothing here" });
-    empty.createEl("p", { text: this.propertyFilters.length ? "No tasks match the current filters." : this.showsCompleted ? "No tasks match this view." : "You're caught up. Completed tasks are hidden." });
+    empty.createEl("h3", { text: t("view.empty") });
+    empty.createEl("p", { text: this.propertyFilters.length ? t("view.noTasksMatch") : this.showsCompleted ? t("view.noTasksInView") : t("view.caughtUp") });
   }
 }
 

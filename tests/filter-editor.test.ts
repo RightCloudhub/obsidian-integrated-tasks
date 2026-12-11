@@ -1,8 +1,10 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { renderPropertyFilter } from "../src/filter-editor";
+import { setLocale } from "../src/i18n";
 class Element extends EventTarget {
   children: Element[] = []; attrs: Record<string, string> = {}; value = ""; hidden = false; text?: string; tag = "";
   validity = { valid: true };
+  checked = false;
   createEl(tag: string, options: { attr?: Record<string, string>; text?: string } = {}): Element {
     const el = new Element(); el.attrs = options.attr ?? {}; el.text = options.text; el.tag = tag; this.children.push(el); return el;
   }
@@ -42,4 +44,24 @@ it("offers the five statuses, keeping an older smart list's Open so it can be cl
   renderPropertyFilter(root as never, { key: "status", kind: "choice", label: "Status" }, { property: "status", operator: "is", values: ["Open"] }, [], vi.fn());
   const choices = root.all().filter(el => el.tag === "span").map(el => el.text);
   expect(choices).toEqual(["To do", "In progress", "Waiting", "Done", "Cancelled", "Open"]);
+});
+
+it("selects and clears the same Done checkbox for legacy values in a nested condition", () => {
+  setLocale("zh");
+  onTestFinished(() => setLocale("en"));
+  const root = new Element();
+  const change = vi.fn();
+  renderPropertyFilter(root as never, { key: "status", kind: "choice", label: "Status" }, {
+    property: "status", operator: "is", values: ["Open"], conditions: [{ join: "or", operator: "isNot", values: ["Completed", "Waiting"] }]
+  }, [], change);
+  const done = root.children[1].all().filter(el => el.tag === "label" && el.children.some(child => child.text === "已完成"));
+  expect(done).toHaveLength(1);
+  const check = done[0].children.find(child => child.tag === "input")!;
+  expect(check.checked).toBe(true);
+  expect(change).not.toHaveBeenCalled();
+  check.checked = false;
+  check.dispatchEvent(new Event("change"));
+  expect(change).toHaveBeenCalledExactlyOnceWith({
+    property: "status", operator: "is", values: ["Open"], conditions: [{ join: "or", operator: "isNot", values: ["Waiting"] }]
+  });
 });

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { setIcon } from "obsidian";
 import { addDays } from "./calendar";
 import { nextWeek } from "./date-popover";
@@ -86,7 +87,7 @@ function shortcutLabel(key: string): string {
 export function priorityIcons(current: Priority | undefined, set: (priority: Priority | undefined) => void): ActionIcon[] {
   return ([1, 2, 3] as const).map(priority => {
     const active = current === priority;
-    return { label: active ? `Remove P${priority}` : `P${priority}`, text: "!".repeat(4 - priority), cls: `is-p${priority}`, active, run: () => set(active ? undefined : priority) };
+    return { label: active ? t("task.removePriority", { priority }) : `P${priority}`, text: "!".repeat(4 - priority), cls: `is-p${priority}`, active, run: () => set(active ? undefined : priority) };
   });
 }
 
@@ -97,25 +98,25 @@ export function priorityIcons(current: Priority | undefined, set: (priority: Pri
 export function openTaskMenu(options: TaskMenuOptions): TaskMenu {
   const today = options.today;
   const quick: Array<[string, string, string, string]> = [
-    ["Today", "calendar", "is-today", today],
-    ["Tomorrow", "sunrise", "is-tomorrow", addDays(today, 1)],
-    ["Next week", "square-arrow-right", "is-next-week", nextWeek(today)]
+    [t("common.today"), "calendar", "is-today", today],
+    [t("common.tomorrow"), "sunrise", "is-tomorrow", addDays(today, 1)],
+    [t("date.nextWeek"), "square-arrow-right", "is-next-week", nextWeek(today)]
   ];
   return openActionMenu({
-    doc: options.doc, at: options.at, label: "Task actions", returnFocus: options.returnFocus,
+    doc: options.doc, at: options.at, label: t("navigation.actions"), returnFocus: options.returnFocus,
     entries: [
-      { kind: "item", icon: options.completed ? "rotate-ccw" : "circle-check", label: options.completed ? "Reopen" : "Complete", run: options.complete, key: "c" },
+      { kind: "item", icon: options.completed ? "rotate-ccw" : "circle-check", label: options.completed ? t("task.reopen") : t("task.complete"), run: options.complete, key: "c" },
       { kind: "separator" },
-      { kind: "icons", label: "Date", key: "d", buttons: [
+      { kind: "icons", label: t("task.date"), key: "d", buttons: [
         ...quick.map(([label, icon, cls, date]): ActionIcon => ({ label, icon, cls, active: options.scheduled === date, run: () => options.schedule(date) })),
-        { label: "Pick a date", icon: "calendar-search", cls: "is-custom", open: options.pickDate, shortcut: true }
+        { label: t("task.pickDate"), icon: "calendar-search", cls: "is-custom", open: options.pickDate, shortcut: true }
       ] },
-      { kind: "icons", label: "Priority", key: "p", buttons: priorityIcons(options.priority, options.setPriority) },
+      { kind: "icons", label: t("property.priority"), key: "p", buttons: priorityIcons(options.priority, options.setPriority) },
       { kind: "separator" },
       ...options.submenus.map((submenu): ActionMenuEntry => ({ kind: "submenu", ...submenu })),
       { kind: "separator" },
-      { kind: "item", icon: "copy", label: "Duplicate", run: options.duplicate },
-      { kind: "item", icon: "trash-2", label: "Delete", run: options.delete, danger: true }
+      { kind: "item", icon: "copy", label: t("task.duplicate"), run: options.duplicate },
+      { kind: "item", icon: "trash-2", label: t("common.delete"), run: options.delete, danger: true }
     ]
   });
 }
@@ -241,10 +242,10 @@ export interface TagsPopoverOptions {
  * changes; Escape or a click outside closes it.
  */
 export function openTagsPopover(options: TagsPopoverOptions): { element: HTMLElement; close(): void } {
-  const element = popoverHost(options.anchor).createDiv({ cls: "tm-options-dropdown tm-choice-popover tm-tags-popover", attr: { role: "dialog", "aria-label": "Tags" } });
-  const input = element.createEl("input", { type: "text", cls: "tm-options-input", attr: { placeholder: "Add or find a tag", "aria-label": "Tag", spellcheck: "false" } });
+  const element = popoverHost(options.anchor).createDiv({ cls: "tm-options-dropdown tm-choice-popover tm-tags-popover", attr: { role: "dialog", "aria-label": t("property.tags") } });
+  const input = element.createEl("input", { type: "text", cls: "tm-options-input", attr: { placeholder: t("tags.addOrFind"), "aria-label": t("common.tag"), spellcheck: "false" } });
   input.value = options.query ?? "";
-  const list = element.createDiv({ attr: { role: "listbox", "aria-multiselectable": "true", "aria-label": "Tags" } });
+  const list = element.createDiv({ attr: { role: "listbox", "aria-multiselectable": "true", "aria-label": t("property.tags") } });
   const states = new Map(options.tags.map(tag => [tag.name, tag.state]));
   const paint = (): void => {
     list.empty();
@@ -257,7 +258,7 @@ export function openTagsPopover(options: TagsPopoverOptions): { element: HTMLEle
       if (state !== "none") setIcon(check, state === "all" ? "check" : "minus");
       option.addEventListener("click", () => toggle(name));
     }
-    if (!list.childElementCount) list.createDiv({ cls: "tm-options-option is-action", text: query ? `Press Enter to add “${input.value.trim().replace(/^#/, "")}”` : "No tags yet" });
+    if (!list.childElementCount) list.createDiv({ cls: "tm-options-option is-action", text: query ? t("tags.pressEnterToAdd", { name: input.value.trim().replace(/^#/, "") }) : t("navigation.emptyTags") });
   };
   const toggle = (name: string): void => {
     const on = states.get(name) !== "all";

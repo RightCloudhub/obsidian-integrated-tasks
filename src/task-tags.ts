@@ -1,8 +1,9 @@
+import { t } from "./i18n";
 /** Tags are wiki-link targets; spaces are allowed within a tag name. */
 export function normalizeTags(tags: readonly string[] = []): string[] {
   const normalized = tags.map(tag => tag.trim());
   if (normalized.some(tag => !tag || /[[\]\r\n|]/.test(tag))) {
-    throw new Error("Use nonempty tag names without brackets, newlines, or aliases.");
+    throw new Error(t("error.invalidTag"));
   }
   return [...new Set(normalized)];
 }
@@ -42,7 +43,7 @@ export function parseTags(value: string): string[] {
     tags.push(tag);
     return space;
   });
-  if (remaining.trim()) throw new Error(format === "hash" ? "Use tags such as #work #client-notes." : "Use tags such as #[[work]] #[[client notes]].");
+  if (remaining.trim()) throw new Error(format === "hash" ? t("tags.exampleHash") : t("tags.exampleLink"));
   return normalizeTags(tags);
 }
 

@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+import { statusLabel } from "./i18n/labels";
 import { Notice, setIcon } from "obsidian";
 import { addDays, daysBetween } from "./calendar";
 import { formatDate, todayIso } from "./date";
@@ -6,7 +8,7 @@ import { ganttSegments, ganttZoomFor, shiftGantt, GANTT_MAX_SCALE, GANTT_MIN_SCA
 import type { Project } from "./types";
 import type { ProjectDraft } from "./project-creator";
 import { projectStatuses, renderProjectProgress } from "./project-progress";
-import { STATUS_LABELS, TASK_STATUSES } from "./task-status";
+import { TASK_STATUSES } from "./task-status";
 import { renderProjectDeadline } from "./project-header-details";
 import { renderThingsProjectDeadline } from "./things-row-details";
 
@@ -50,33 +52,33 @@ export function renderGantt(container: HTMLElement, options: GanttOptions): void
   const detailPainters = new Map<Project, () => void>();
   const toolbar = root.createDiv({ cls: "tm-calendar-toolbar tm-gantt-toolbar" });
   const controls = toolbar.createDiv({ cls: "tm-calendar-controls" });
-  for (const [delta, icon, label] of [[-1, "chevron-left", "Previous period"], [1, "chevron-right", "Next period"]] as const) {
+  for (const [delta, icon, label] of [[-1, "chevron-left", t("common.previousPeriod")], [1, "chevron-right", t("common.nextPeriod")]] as const) {
     const button = controls.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label, title: label } });
     setIcon(button, icon);
     button.addEventListener("click", () => options.navigate(shiftGantt(anchor, zoom, delta), zoom, scale));
   }
-  const today = controls.createEl("button", { text: "Today" });
+  const today = controls.createEl("button", { text: t("common.today") });
   today.addEventListener("click", () => options.navigate(addDays(todayIso(), -2), zoom, scale));
-  const scopes = controls.createDiv({ cls: "tm-calendar-scopes", attr: { "aria-label": "Gantt date range" } });
-  for (const [value, label] of [["month", "M"], ["quarter", "Q"], ["year", "Y"], ["five-year", "5Y"]] as const) {
-    const button = scopes.createEl("button", { text: label, attr: { "aria-label": value === "five-year" ? "5 years" : value[0].toUpperCase() + value.slice(1), "aria-pressed": String(zoom === value) } });
+  const scopes = controls.createDiv({ cls: "tm-calendar-scopes", attr: { "aria-label": t("gantt.range") } });
+  for (const value of ["month", "quarter", "year", "five-year"] as const) {
+    const button = scopes.createEl("button", { text: t(`gantt.short.${value}`), attr: { "aria-label": t(`scope.gantt.${value}`), "aria-pressed": String(zoom === value) } });
     button.addEventListener("click", () => options.navigate(anchor, value));
   }
   const zooming = toolbar.createDiv({ cls: "tm-gantt-zoom" });
-  for (const [factor, icon, label] of [[1 / ZOOM_STEP, "zoom-out", "Zoom out"], [ZOOM_STEP, "zoom-in", "Zoom in"]] as const) {
+  for (const [factor, icon, label] of [[1 / ZOOM_STEP, "zoom-out", t("gantt.zoomOut")], [ZOOM_STEP, "zoom-in", t("gantt.zoomIn")]] as const) {
     const button = zooming.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label, title: label } });
     setIcon(button, icon);
     button.disabled = factor > 1 ? width >= GANTT_MAX_SCALE : width <= GANTT_MIN_SCALE;
     button.addEventListener("click", () => zoomBy(factor));
   }
-  const scroll: HTMLElement = root.createDiv({ cls: "tm-gantt-scroll", attr: { "aria-label": "Project timeline", tabindex: "0", "data-tm-scroll-key": "gantt", "data-tm-scroll-axis": "y" } });
+  const scroll: HTMLElement = root.createDiv({ cls: "tm-gantt-scroll", attr: { "aria-label": t("gantt.timeline"), tabindex: "0", "data-tm-scroll-key": "gantt", "data-tm-scroll-axis": "y" } });
   const buffer = Math.max(period, Math.ceil((scroll.clientWidth || 1200) / width));
   days = buffer * 5;
   start = addDays(anchor, -buffer * 2);
   scroll.style.setProperty("--tm-gantt-width", `${days * width}px`);
   scroll.style.setProperty("--tm-gantt-day", `${width}px`);
   const header = scroll.createDiv({ cls: "tm-gantt-row tm-gantt-header" });
-  header.createDiv({ cls: "tm-gantt-label", text: "Project" });
+  header.createDiv({ cls: "tm-gantt-label", text: t("common.project") });
   const dates = header.createDiv({ cls: "tm-gantt-dates" });
   let segments = ganttSegments(start, days, zoom);
   const paintDates = (): void => {
@@ -217,18 +219,18 @@ export function renderGantt(container: HTMLElement, options: GanttOptions): void
         if (next) { next.scrollLeft += fraction; next.scrollTop = top; }
       }
     } catch (cause) {
-      new Notice(cause instanceof Error ? cause.message : "Could not update project dates.");
+      new Notice(cause instanceof Error ? cause.message : t("error.updateProjectDates"));
     } finally { busy = false; root.removeAttribute("aria-busy"); }
   };
   const statuses = projectStatuses(options.projects);
   // Grouped by status, as the Projects list is; a status no project has takes no row.
   const grouped = TASK_STATUSES.flatMap(status => projectHierarchy(options.projects.filter(project => statuses.get(project.path) === status))
-    .map(entry => ({ ...entry, group: STATUS_LABELS[status] })));
+    .map(entry => ({ ...entry, group: status })));
   let previousGroup = "";
   for (const { project, depth, group } of grouped) {
     if (group !== previousGroup) {
       const heading = scroll.createDiv({ cls: "tm-gantt-row tm-gantt-group" });
-      heading.createDiv({ cls: "tm-gantt-label", text: group, attr: { role: "heading", "aria-level": "2" } });
+      heading.createDiv({ cls: "tm-gantt-label", text: statusLabel(group), attr: { role: "heading", "aria-level": "2" } });
       heading.createDiv({ cls: "tm-gantt-track", attr: { "aria-hidden": "true" } });
       previousGroup = group;
     }
@@ -239,7 +241,7 @@ export function renderGantt(container: HTMLElement, options: GanttOptions): void
     const icon = label.createSpan({ cls: "tm-project-icon" });
     renderProjectProgress(icon, project, false);
     const content = label.createDiv({ cls: "tm-gantt-project-content" });
-    const title = content.createEl("button", { cls: "tm-task-title", text: project.name, attr: { title: project.path, "aria-label": `Open ${project.name} project note` } });
+    const title = content.createEl("button", { cls: "tm-task-title", text: project.name, attr: { title: project.path, "aria-label": t("gantt.openNote", { name: project.name }) } });
     title.addEventListener("click", event => options.open(project, event));
     rowProjects.set(row, { project, title });
     const metadata = content.createDiv({ cls: "tm-project-header-metadata" });
@@ -277,13 +279,13 @@ export function renderGantt(container: HTMLElement, options: GanttOptions): void
       // Dragging needs a pointer; the keyboard opens the project editor at its start date instead.
       track.setAttribute("role", "button");
       track.setAttribute("tabindex", "0");
-      track.setAttribute("aria-label", `Set dates for ${project.name}`);
+      track.setAttribute("aria-label", t("gantt.setDates", { name: project.name }));
       track.addEventListener("keydown", event => {
         if (event.target !== track || (event.key !== "Enter" && event.key !== " ")) return;
         event.preventDefault();
         if (options.edit) options.edit(project, "date"); else options.open(project);
       });
-      const hint = track.createSpan({ cls: "tm-gantt-undated", text: "Drag to set dates" });
+      const hint = track.createSpan({ cls: "tm-gantt-undated", text: t("gantt.dragDates") });
       const selection = track.createDiv({ cls: "tm-gantt-selection" });
       selection.hidden = true;
       let pointer: number | undefined;
@@ -324,19 +326,19 @@ export function renderGantt(container: HTMLElement, options: GanttOptions): void
       continue;
     }
     if (!range) {
-      const missing = !project.scheduledDate ? "Set start date" : !project.endDate ? "Set end date" : "Finish is before start";
+      const missing = !project.scheduledDate ? t("gantt.setStartDate") : !project.endDate ? t("gantt.setEndDate") : t("gantt.endBeforeStart");
       const edit = track.createEl("button", { cls: "tm-gantt-jump", text: missing });
       edit.addEventListener("click", event => options.open(project, event));
       continue;
     }
     const bar = track.createEl("button", { cls: "tm-gantt-bar" });
     bar.addEventListener("click", event => { if (!busy) options.open(project, event); });
-    const jump = track.createEl("button", { cls: "tm-gantt-jump", text: `Show ${formatDate(range.start, options.dateFormat)}` });
+    const jump = track.createEl("button", { cls: "tm-gantt-jump", text: t("gantt.showDate", { date: formatDate(range.start, options.dateFormat) }) });
     jump.addEventListener("click", () => options.navigate(addDays(project.scheduledDate!, -1), zoom, scale));
     const handles = new Map<GanttHandle, HTMLButtonElement>();
     const fieldFor = (handle: GanttHandle): ProjectDateField => handle === "start" ? "scheduledDate" : "endDate";
     for (const handle of ["start", "finish"] as GanttHandle[]) {
-      const button = track.createEl("button", { cls: `tm-gantt-handle is-${handle}`, attr: { "aria-label": `${project.name}: change ${handle === "start" ? "start date" : "end date"}` } });
+      const button = track.createEl("button", { cls: `tm-gantt-handle is-${handle}`, attr: { "aria-label": t(handle === "start" ? "gantt.changeStart" : "gantt.changeEnd", { name: project.name }) } });
       handles.set(handle, button);
     }
     const paint = (candidate: Project): void => {
@@ -348,13 +350,13 @@ export function renderGantt(container: HTMLElement, options: GanttOptions): void
       bar.style.left = `${Math.max(0, from) * width + 2}px`;
       bar.style.width = `${Math.max(8, (Math.min(days, to) - Math.max(0, from)) * width - 4)}px`;
       bar.setText(`${formatDate(span.start, options.dateFormat)} – ${formatDate(span.end, options.dateFormat)}`);
-      bar.setAttribute("title", `${project.name}: ${formatDate(span.start, options.dateFormat)} – ${formatDate(span.end, options.dateFormat)} (end date)`);
+      bar.setAttribute("title", t("gantt.projectRange", { project: project.name, start: formatDate(span.start, options.dateFormat), end: formatDate(span.end, options.dateFormat) }));
       for (const [handle, button] of handles) {
         const date = candidate[fieldFor(handle)]!;
         const offset = daysBetween(start, date);
         button.hidden = offset < 0 || offset >= days;
         button.style.left = `${offset * width + (handle === "finish" ? width - 10 : 2)}px`;
-        button.setAttribute("title", `${handle === "start" ? "Start" : "End"}: ${formatDate(date, options.dateFormat)} — drag or use arrow keys`);
+        button.setAttribute("title", t(handle === "start" ? "gantt.resizeStart" : "gantt.resizeEnd", { date: formatDate(date, options.dateFormat) }));
       }
     };
     if (project.color) {

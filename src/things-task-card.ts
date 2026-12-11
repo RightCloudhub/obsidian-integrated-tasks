@@ -1,6 +1,8 @@
+import { t } from "./i18n";
+import { priorityLabel } from "./i18n/labels";
 import { setIcon } from "obsidian";
 import { formatDate, todayIso } from "./date";
-import { repeatLabel } from "./parser";
+import { repeatTooltip } from "./repeat-display";
 import { deadlineIsOverdue, editable, taskTimeDurationLabel, taskTimeLabel } from "./task-row-details";
 import type { TaskEditorProperty } from "./task-editor";
 import { checkboxLabel, statusClass } from "./task-status";
@@ -71,12 +73,9 @@ export function cardNotes(description: string | undefined): string {
     return (description ?? "").split("\n").map(line => line.replace(/^[-*+] (?!\[[ xX/?-]\])/, "")).join("\n");
 }
 
-/** Matches the project editor's P1 — High, P2 — Medium, P3 — Low. */
-export const PRIORITY_NAMES: Record<number, string> = { 1: "High", 2: "Medium", 3: "Low" };
-
 /** "Thu, Oct 8", with the year outside the current one. */
 export function longDate(date: string, now: Date): string {
-    return formatDate(date, date.slice(0, 4) === String(now.getFullYear()) ? "ddd, MMM D" : "ddd, MMM D, YYYY");
+    return formatDate(date, t(date.slice(0, 4) === String(now.getFullYear()) ? "date.weekdayDate" : "date.weekdayDateYear"));
 }
 
 /**
@@ -117,11 +116,11 @@ export function renderThingsTaskCard(parent: HTMLElement, options: TaskCardOptio
     // what saving reads as a property (dates, p1, #[[tags]]…); the text area's own text is transparent.
     const titleBox = head.createDiv({ cls: "tm-things-card-title-box" });
     const backdrop = titleBox.createDiv({ cls: "tm-things-card-title-backdrop", attr: { "aria-hidden": "true" } });
-    const title = titleBox.createEl("textarea", { cls: "tm-things-card-title", attr: { "aria-label": "Title", placeholder: "New to-do", rows: "1", "data-tm-focus-key": "card-title" } });
+    const title = titleBox.createEl("textarea", { cls: "tm-things-card-title", attr: { "aria-label": t("property.title"), placeholder: t("task.newTodo"), rows: "1", "data-tm-focus-key": "card-title" } });
     title.value = draft.title;
     const paintTitle = (): void => paintTokens(backdrop, title.value, taskInputRanges(title.value, task.title, now, options.dateFormat));
     paintTitle();
-    const notes = card.createEl("textarea", { cls: "tm-things-card-notes", attr: { "aria-label": "Notes", placeholder: "Notes", rows: "1", "data-tm-focus-key": "card-notes" } });
+    const notes = card.createEl("textarea", { cls: "tm-things-card-notes", attr: { "aria-label": t("task.notes"), placeholder: t("task.notes"), rows: "1", "data-tm-focus-key": "card-notes" } });
     notes.value = draft.notes;
     let subtask = draft.subtask;
     const change = (): void => options.change({ title: title.value, notes: notes.value, subtask });
@@ -165,7 +164,7 @@ export function renderThingsTaskCard(parent: HTMLElement, options: TaskCardOptio
     (card.ownerDocument.defaultView ?? window).requestAnimationFrame(fit);
 
     // The checklist: subtask names edit in place, and Enter starts a new subtask right below.
-    const checklist = card.createDiv({ cls: "tm-things-card-checklist", attr: { role: "list", "aria-label": "Subtasks" } });
+    const checklist = card.createDiv({ cls: "tm-things-card-checklist", attr: { role: "list", "aria-label": t("task.subtasks") } });
     const items = new Map<string, HTMLElement>();
     let newRow: HTMLElement | undefined;
     const startSubtask = (after: Task | undefined, text = ""): HTMLInputElement => {
@@ -174,7 +173,7 @@ export function renderThingsTaskCard(parent: HTMLElement, options: TaskCardOptio
         const anchor = after && items.get(after.id);
         if (anchor) anchor.after(row);
         row.createEl("input", { type: "checkbox", cls: "tm-things-card-check-box", attr: { "aria-hidden": "true", tabindex: "-1", disabled: "" } });
-        const input = row.createEl("input", { type: "text", cls: "tm-things-card-check-title", attr: { "aria-label": "New subtask", "data-tm-focus-key": "card-subtask-new" } });
+        const input = row.createEl("input", { type: "text", cls: "tm-things-card-check-title", attr: { "aria-label": t("task.newSubtask"), "data-tm-focus-key": "card-subtask-new" } });
         input.value = text;
         newRow = row;
         subtask = { after: after?.id, text };
@@ -223,7 +222,7 @@ export function renderThingsTaskCard(parent: HTMLElement, options: TaskCardOptio
         box.addEventListener("change", () => options.toggle?.(child, box.checked));
         // Subtasks show their properties as task rows do: a star before the name, then tags, dates and the deadline.
         const lead = item.createSpan({ cls: "tm-things-lead" });
-        const name = item.createEl("input", { type: "text", cls: "tm-things-card-check-title", attr: { "aria-label": `Subtask: ${child.title}`, "data-tm-focus-key": `card-subtask:${child.id}` } });
+        const name = item.createEl("input", { type: "text", cls: "tm-things-card-check-title", attr: { "aria-label": t("task.subtaskName", { title: child.title }), "data-tm-focus-key": `card-subtask:${child.id}` } });
         name.value = child.title;
         let saved = child.title;
         const commit = (): void => {
@@ -261,7 +260,7 @@ export function renderThingsTaskCard(parent: HTMLElement, options: TaskCardOptio
         const toolbar = card.createDiv({ cls: "tm-things-card-toolbar" });
         if (options.project) {
             const project = options.project;
-            const button = toolbar.createEl("button", { cls: "tm-things-card-project", attr: { type: "button", "aria-label": `Project: ${projectLabel}. Move to another project`, title: "Move to another project", "aria-haspopup": "listbox", "data-tm-focus-key": "card-project" } });
+            const button = toolbar.createEl("button", { cls: "tm-things-card-project", attr: { type: "button", "aria-label": t("task.projectWithMove", { project: projectLabel }), title: t("task.moveToAnotherProject"), "aria-haspopup": "listbox", "data-tm-focus-key": "card-project" } });
             setIcon(button.createSpan({ cls: "tm-things-card-project-icon", attr: { "aria-hidden": "true" } }), "folder");
             button.createSpan({ cls: "tm-things-card-project-label", text: projectLabel });
             setIcon(button.createSpan({ cls: "tm-things-card-project-chevron", attr: { "aria-hidden": "true" } }), "chevron-down");
@@ -272,9 +271,9 @@ export function renderThingsTaskCard(parent: HTMLElement, options: TaskCardOptio
             setIcon(button, icon);
             button.addEventListener("click", event => { event.stopPropagation(); action(); });
         };
-        if (!shown.scheduledDate) add("calendar", "When", "scheduledDate", () => options.edit("scheduledDate"));
+        if (!shown.scheduledDate) add("calendar", t("task.when"), "scheduledDate", () => options.edit("scheduledDate"));
         // Without tags, the Tags button opens the same inline "+" as the pills row, at the top of the properties.
-        if (!tags.length) add("tag", "Tags", "tags", () => {
+        if (!tags.length) add("tag", t("property.tags"), "tags", () => {
             const addTags = options.addTags;
             if (!addTags) { options.edit("tags"); return; }
             if (card.querySelector(".tm-things-add-tag")) return;
@@ -285,10 +284,10 @@ export function renderThingsTaskCard(parent: HTMLElement, options: TaskCardOptio
             renderAddTag(pills, { add: addTags, suggestions: options.tagSuggestions ?? [], tags, remove: options.removeTag }, true);
         });
         // The first subtask starts here; later ones follow with Enter.
-        if (!options.children.length && options.addChild) add("list-check", "Checklist", "checklist", () => { if (!newRow) startSubtask(undefined).focus(); });
-        if (!shown.priority) add("signal", "Priority", "priority", () => options.edit("priority"));
-        if (!shown.repeat) add("repeat", "Repeat", "repeat", () => options.edit("repeat"));
-        if (!shown.deadline) add("flag", "Deadline", "deadline", () => options.edit("deadline"));
+        if (!options.children.length && options.addChild) add("list-check", t("task.checklist"), "checklist", () => { if (!newRow) startSubtask(undefined).focus(); });
+        if (!shown.priority) add("signal", t("property.priority"), "priority", () => options.edit("priority"));
+        if (!shown.repeat) add("repeat", t("property.repeat"), "repeat", () => options.edit("repeat"));
+        if (!shown.deadline) add("flag", t("property.deadline"), "deadline", () => options.edit("deadline"));
         if (!toolbar.childElementCount) toolbar.remove();
         footer = Array.from(card.children).filter(child => !before.has(child)) as HTMLElement[];
     };
@@ -320,7 +319,7 @@ export function renderThingsBoardCard(below: HTMLElement, task: Task, details: {
     // Left out when the board is grouped by note: the column already names it.
     if (details.source && details.grouping !== "source") {
         const source = below.createSpan({ cls: "tm-things-source", text: details.source.replace(/\.md$/i, "").split("/").pop(), attr: { title: details.source } });
-        editable(source, `Open source note: ${details.source}`, "source", details.openSource);
+        editable(source, t("task.openSource", { source: details.source }), "source", details.openSource);
     }
 }
 
@@ -336,18 +335,18 @@ export function renderThingsCardProperties(parent: HTMLElement, task: Task, tags
         setIcon(element.createSpan({ cls: "tm-things-card-icon", attr: { "aria-hidden": "true" } }), icon);
         element.createSpan({ cls: "tm-things-card-label", text: label });
         if (extra) element.createSpan({ cls: "tm-things-card-extra", text: extra });
-        editable(element, `Edit ${label}`, `card-${property}`, () => edit(property));
+        editable(element, t("task.editProperty", { label }), `card-${property}`, () => edit(property));
         return element;
     };
     if (tags.length) {
         const pills = properties.createDiv({ cls: "tm-things-card-tags" });
         for (const tag of tags) {
             const pill = pills.createSpan({ cls: "tm-things-card-tag", text: tag });
-            if (actions?.open) editable(pill, `Open tag: ${tag}`, `card-tag:${tag}`, () => actions.open!(tag));
-            else editable(pill, `Edit tags: ${tag}`, `card-tag:${tag}`, () => edit("tags"));
+            if (actions?.open) editable(pill, t("tags.open", { tag }), `card-tag:${tag}`, () => actions.open!(tag));
+            else editable(pill, t("tags.edit", { tag }), `card-tag:${tag}`, () => edit("tags"));
             // Hovering shows a cross that takes the tag off the task.
             if (actions?.remove) {
-                const remove = pill.createEl("button", { cls: "tm-things-tag-remove", attr: { type: "button", "aria-label": `Remove tag ${tag}`, title: "Remove tag", tabindex: "-1" } });
+                const remove = pill.createEl("button", { cls: "tm-things-tag-remove", attr: { type: "button", "aria-label": t("tags.removeNamed", { tag }), title: t("tags.remove"), tabindex: "-1" } });
                 setIcon(remove, "x");
                 remove.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); actions.remove!(tag); });
             }
@@ -358,14 +357,15 @@ export function renderThingsCardProperties(parent: HTMLElement, task: Task, tags
     const time = taskTimeDurationLabel(task.scheduledTime, task.durationMinutes);
     if (task.scheduledDate) {
         const isToday = task.scheduledDate === today;
-        const day = isToday ? "Today" : longDate(task.scheduledDate, now);
+        const day = isToday ? t("common.today") : longDate(task.scheduledDate, now);
         line(isToday ? "star" : "calendar", time ? `${day}, ${time}` : day, "scheduledDate", undefined, isToday ? "is-today" : "is-dated");
     } else if (time) line("clock", time, task.scheduledTime ? "scheduledDate" : "durationMinutes");
-    if (task.priority) line("signal", `${PRIORITY_NAMES[task.priority]} priority`, "priority", `P${task.priority}`, `is-p${task.priority}`);
-    if (task.repeat) line("repeat", `Repeats ${repeatLabel(task.repeat).toLowerCase()}`, "repeat");
+    if (task.priority) line("signal", t("task.priorityNamed", { priority: priorityLabel(task.priority) }), "priority", `P${task.priority}`, `is-p${task.priority}`);
+    if (task.repeat) line("repeat", repeatTooltip(task.repeat), "repeat");
     if (task.deadline) {
         const urgent = !task.completed && (deadlineIsOverdue(task.deadline, task.deadlineTime, now) || task.deadline === today);
-        const label = `Deadline: ${longDate(task.deadline, now)}${task.deadlineTime ? `, ${taskTimeLabel(task.deadlineTime)}` : ""}`;
+        const date = [longDate(task.deadline, now), task.deadlineTime && taskTimeLabel(task.deadlineTime)].filter(Boolean).join(t("common.listSeparator"));
+        const label = t("date.deadlineLabel", { date });
         line("flag", label, "deadline", thingsDeadlineLabel(task.deadline, now), urgent ? "is-urgent" : "");
     }
     if (properties.childElementCount) return properties;
@@ -406,7 +406,7 @@ export function typedTags(text: string): string[] {
  * opens the tag list instead, to check or uncheck existing tags (what was typed becomes its search).
  */
 export function renderAddTag(pills: HTMLElement, adding: TagAdding, open = false): void {
-    const pill = pills.createEl("button", { cls: "tm-things-card-tag tm-things-add-tag", attr: { type: "button", "aria-label": "Add tag", title: "Add tag", "data-tm-focus-key": "card-add-tag" } });
+    const pill = pills.createEl("button", { cls: "tm-things-card-tag tm-things-add-tag", attr: { type: "button", "aria-label": t("tags.add"), title: t("tags.add"), "data-tm-focus-key": "card-add-tag" } });
     setIcon(pill, "plus");
     const start = (): void => {
         const input = createInput(pills);
@@ -447,8 +447,8 @@ export function renderAddTag(pills: HTMLElement, adding: TagAdding, open = false
 
 function createInput(parent: HTMLElement): { wrapper: HTMLElement; field: HTMLInputElement; menu: HTMLButtonElement } {
     const wrapper = parent.createSpan({ cls: "tm-things-card-tag tm-things-add-tag is-editing" });
-    const field = wrapper.createEl("input", { type: "text", attr: { "aria-label": "New tag", placeholder: "Tag", spellcheck: "false", autocomplete: "off" } });
-    const menu = wrapper.createEl("button", { cls: "tm-things-add-tag-menu", attr: { type: "button", "aria-label": "Choose tags", title: "Choose tags", "aria-haspopup": "dialog", tabindex: "-1" } });
+    const field = wrapper.createEl("input", { type: "text", attr: { "aria-label": t("tags.new"), placeholder: t("common.tag"), spellcheck: "false", autocomplete: "off" } });
+    const menu = wrapper.createEl("button", { cls: "tm-things-add-tag-menu", attr: { type: "button", "aria-label": t("tags.choose"), title: t("tags.choose"), "aria-haspopup": "dialog", tabindex: "-1" } });
     setIcon(menu, "chevron-down");
     wrapper.remove();
     return { wrapper, field, menu };

@@ -1,3 +1,4 @@
+import { getDateLocale, t } from "./i18n";
 import { taskTimeLabel, taskTimeDurationLabel } from "./task-row-details";
 import { taskTitleLabel } from "./task-title";
 import { activeTaskDrag, markDropZone, TASK_DRAG_TYPE, type TaskDrag } from "./sidebar-drop";
@@ -46,6 +47,7 @@ const KEY_SAVE_DELAY_MS = 500;
 
 /** Render inside the task view; all writes go through its existing task store. */
 export function renderCalendar(container: HTMLElement, options: CalendarOptions): void {
+  const dateLocale = getDateLocale();
   const root = container.createDiv({ cls: `tm-calendar is-${options.scope}-scope`, attr: { tabindex: "0" } });
   if (options.toolbar !== false) root.addEventListener("keydown", event => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return;
@@ -85,21 +87,21 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
   const toolbar = options.toolbar === false ? undefined : root.createDiv({ cls: "tm-calendar-toolbar" });
   if (toolbar) {
     const controls = toolbar.createDiv({ cls: "tm-calendar-controls" });
-    for (const [delta, icon, label] of [[-1, "chevron-left", "Previous period"], [1, "chevron-right", "Next period"]] as const) {
+    for (const [delta, icon, label] of [[-1, "chevron-left", t("common.previousPeriod")], [1, "chevron-right", t("common.nextPeriod")]] as const) {
       const button = controls.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label, title: label } });
       setIcon(button, icon);
       button.addEventListener("click", () => options.navigate(shiftCalendar(options.anchor, options.scope, delta), options.scope));
     }
-    const today = controls.createEl("button", { text: "Today" });
+    const today = controls.createEl("button", { text: t("common.today") });
     today.addEventListener("click", () => options.navigate(todayIso(), options.scope));
     // A day's title names the day; other periods, their month (or year).
     const year = date.getFullYear() !== new Date().getFullYear() ? { year: "numeric" as const } : {};
     const title = options.scope === "year" ? String(date.getFullYear())
-      : date.toLocaleDateString(undefined, options.scope === "day" ? { weekday: "long", day: "numeric", month: "long", ...year } : { month: "long", ...year });
+      : date.toLocaleDateString(dateLocale, options.scope === "day" ? { weekday: "long", day: "numeric", month: "long", ...year } : { month: "long", ...year });
     toolbar.createEl("h2", { text: title });
-    const scopes = controls.createDiv({ cls: "tm-calendar-scopes", attr: { "aria-label": "Calendar scope" } });
-    for (const [scope, label, name] of [["day", "D", "Day"], ["four-day", "4D", "4 days"], ["week", "W", "Week"], ["month", "M", "Month"]] as const) {
-      const button = scopes.createEl("button", { text: label, attr: { "aria-label": name, "aria-pressed": String(options.scope === scope) } });
+    const scopes = controls.createDiv({ cls: "tm-calendar-scopes", attr: { "aria-label": t("calendar.scope") } });
+    for (const scope of ["day", "four-day", "week", "month"] as const) {
+      const button = scopes.createEl("button", { text: t(`calendar.short.${scope}`), attr: { "aria-label": t(`scope.calendar.${scope}`), "aria-pressed": String(options.scope === scope) } });
       button.addEventListener("click", () => options.navigate(options.anchor, scope));
     }
   }
@@ -130,7 +132,7 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
   // dragged in another pane (on this day as a drop zone): either is scheduled on this day, at the time dropped on.
   const foreign = (event: DragEvent): TaskDrag | undefined => !dragged && event.dataTransfer?.types.includes(TASK_DRAG_TYPE) ? activeTaskDrag() : undefined;
   const scheduleElsewhere = (drag: TaskDrag, date: string, time?: string | null): Promise<void> => drag.drop({ kind: "schedule", date, time })
-    .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not reschedule task."); });
+    .catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("calendar.errorReschedule")); });
   const dropTarget = (element: HTMLElement, targetDate: string, getTime?: (point: { clientY: number }) => string | null): void => {
     element.addEventListener("dragover", event => {
       const task = dragged ?? foreign(event)?.tasks[0];
@@ -163,7 +165,7 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
       dragged = undefined;
       moving = true;
       void options.move(task, targetDate, getTime?.(event)).catch(cause => {
-        new Notice(cause instanceof Error ? cause.message : "Could not reschedule task.");
+        new Notice(cause instanceof Error ? cause.message : t("calendar.errorReschedule"));
       }).finally(() => { moving = false; });
     });
   };
@@ -176,7 +178,7 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
     if (color) card.style.setProperty("--tm-project-color", color);
     const project = options.project?.(task);
     if (project) return projectCard(card, task, project);
-    const checkbox = card.createEl("input", { cls: `tm-calendar-check${options.priorityColors && task.priority ? ` is-p${task.priority}` : ""}`, type: "checkbox", attr: { "aria-label": `Complete ${taskTitleLabel(task.title)}` } });
+    const checkbox = card.createEl("input", { cls: `tm-calendar-check${options.priorityColors && task.priority ? ` is-p${task.priority}` : ""}`, type: "checkbox", attr: { "aria-label": t("task.completeName", { title: taskTitleLabel(task.title) }) } });
     checkbox.checked = task.completed;
     checkbox.disabled = !options.toggle;
     checkbox.addEventListener("click", event => event.stopPropagation());
@@ -186,7 +188,7 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
       checkbox.disabled = true;
       void options.toggle?.(task, checkbox.checked).catch(cause => {
         checkbox.checked = task.completed;
-        new Notice(cause instanceof Error ? cause.message : "Could not complete task.");
+        new Notice(cause instanceof Error ? cause.message : t("calendar.errorComplete"));
       }).finally(() => { checkbox.disabled = false; });
     });
     // Focus keys let the task view put focus back on the same control after re-rendering.
@@ -195,7 +197,7 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
     const timeLabel = taskTimeDurationLabel(time, task.durationMinutes);
     if (timeLabel) card.createSpan({ cls: "tm-calendar-task-time", text: timeLabel });
     if (task.deadline && calendarDate(task) === task.deadline && (time ?? "") === (task.deadlineTime ?? "")) {
-      setIcon(card.createSpan({ cls: "tm-calendar-task-flag", attr: { "aria-label": "Deadline" } }), "flag");
+      setIcon(card.createSpan({ cls: "tm-calendar-task-flag", attr: { "aria-label": t("property.deadline") } }), "flag");
     }
     card.draggable = true;
     // Without selection, a click anywhere on the card opens the editor, as the title does.
@@ -226,10 +228,10 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
     const icon = card.createSpan({ cls: "tm-calendar-project-progress", attr: { "aria-hidden": "true" } });
     renderProjectProgress(icon, project, false);
     const open = (event: Event): void => { event.stopPropagation(); options.openProject?.(project, event instanceof MouseEvent ? event : undefined); };
-    card.createEl("button", { cls: "tm-calendar-task-title", text: project.name, attr: { type: "button", "aria-label": `Open project ${project.name}`, "data-tm-focus-key": `calendar-title:${task.id}` } })
+    card.createEl("button", { cls: "tm-calendar-task-title", text: project.name, attr: { type: "button", "aria-label": t("calendar.openProject", { name: project.name }), "data-tm-focus-key": `calendar-title:${task.id}` } })
       .addEventListener("click", open);
     card.addEventListener("click", open);
-    if (task.deadline && calendarDate(task) === task.deadline) setIcon(card.createSpan({ cls: "tm-calendar-task-flag", attr: { "aria-label": "Deadline" } }), "flag");
+    if (task.deadline && calendarDate(task) === task.deadline) setIcon(card.createSpan({ cls: "tm-calendar-task-flag", attr: { "aria-label": t("property.deadline") } }), "flag");
     card.draggable = true;
     card.addEventListener("dragstart", event => {
       dragged = task;
@@ -244,21 +246,23 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
   const dateCell = (parent: HTMLElement, day: string, compact = false, outside = false): void => {
     const cell = parent.createDiv({ cls: `tm-calendar-cell${day === todayIso() ? " is-today" : ""}${outside ? " is-outside" : ""}` });
     const tasks = byDate.get(day) ?? [];
-    const button = cell.createEl("button", { cls: "tm-calendar-date", text: String(localDate(day).getDate()), attr: { "aria-label": `Open day view for ${formatDate(day, options.dateFormat)}` } });
+    const button = cell.createEl("button", { cls: "tm-calendar-date", text: String(localDate(day).getDate()), attr: { "aria-label": t("calendar.openDay", { date: formatDate(day, options.dateFormat) }) } });
     button.addEventListener("click", () => options.navigate(day, "day"));
     cell.addEventListener("click", event => { if (event.target === cell) options.create({ scheduledDate: day }); });
     dropTarget(cell, day);
     if (compact) {
       if (tasks.length) {
-        const count = cell.createEl("button", { cls: "tm-calendar-count", text: String(tasks.length), attr: { "aria-label": `Show ${tasks.length} tasks on ${day}` } });
+        const count = cell.createEl("button", { cls: "tm-calendar-count", text: String(tasks.length), attr: { "aria-label": t("calendar.showTasksOnDay", { count: tasks.length, date: day }) } });
         count.addEventListener("click", () => options.navigate(day, "day"));
       }
     } else for (const task of tasks) taskCard(cell, task);
   };
   const monthGrid = (parent: HTMLElement, anchor: string, compact: boolean): void => {
     const grid = parent.createDiv({ cls: `tm-calendar-grid${compact ? " is-compact" : ""}` });
-    for (const weekday of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) grid.createDiv({ cls: "tm-calendar-weekday", text: weekday });
-    for (const day of calendarDays(anchor, "month")) dateCell(grid, day, compact, day.slice(0, 7) !== anchor.slice(0, 7));
+    const days = calendarDays(anchor, "month");
+    const weekday = new Intl.DateTimeFormat(dateLocale, { weekday: "short" });
+    for (const day of days.slice(0, 7)) grid.createDiv({ cls: "tm-calendar-weekday", text: weekday.format(localDate(day)) });
+    for (const day of days) dateCell(grid, day, compact, day.slice(0, 7) !== anchor.slice(0, 7));
   };
 
   const renderHours = (timeline: HTMLElement): void => {
@@ -277,7 +281,7 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
   };
   const renderDayLane = (timeline: HTMLElement, day: string): void => {
     const tasks = byDate.get(day) ?? [];
-    const lane = timeline.createDiv({ cls: "tm-calendar-lane", attr: { "aria-label": `Daily schedule for ${day}` } });
+    const lane = timeline.createDiv({ cls: "tm-calendar-lane", attr: { "aria-label": t("calendar.dailySchedule", { date: day }) } });
     let entrySlot = DEFAULT_SLOT;
     if (day === todayIso()) {
       const now = new Date();
@@ -291,7 +295,7 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
     slotLanes.push(slots);
     for (let slot = 0; slot < 96; slot++) {
       const button = lane.createEl("button", { cls: `tm-calendar-slot${slot > 0 && slot % 4 === 0 ? " is-hour-start" : ""}`, attr: {
-        "aria-label": `Create task on ${day} at ${minuteTime(slot * 15)}`, tabindex: slot === entrySlot ? "0" : "-1"
+        "aria-label": t("calendar.createAt", { date: day, time: minuteTime(slot * 15) }), tabindex: slot === entrySlot ? "0" : "-1"
       } });
       button.addEventListener("click", event => { if (event.detail === 0) options.create(selectionPreset(day, slot, slot)); });
       slots.push(button);
@@ -399,7 +403,7 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
       };
       for (const edge of ["start", "end"] as const) {
         const handle = card.createSpan({ cls: `tm-calendar-resize-handle is-${edge}`, attr: {
-          role: "slider", tabindex: "0", "aria-label": `Resize ${edge === "start" ? "start time" : "end time"} of ${task.title}`, "data-tm-focus-key": `resize-${edge}:${task.id}`,
+          role: "slider", tabindex: "0", "aria-label": t(edge === "start" ? "calendar.resizeStart" : "calendar.resizeEnd", { title: task.title }), "data-tm-focus-key": `resize-${edge}:${task.id}`,
           "aria-valuemin": "0", "aria-valuemax": "1440", "aria-valuenow": String(edge === "start" ? begin : end),
           "aria-valuetext": minuteTime(edge === "start" ? begin : end), "aria-orientation": "vertical"
         } });
@@ -424,7 +428,7 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
           moving = true;
           card.setAttribute("aria-busy", "true");
           void options.resize(task, day, minuteTime(range.start), range.duration).catch(cause => {
-            new Notice(cause instanceof Error ? cause.message : "Could not resize task.");
+            new Notice(cause instanceof Error ? cause.message : t("calendar.errorResize"));
           }).finally(() => { moving = false; card.removeAttribute("aria-busy"); reset(); });
         };
         handle.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
@@ -492,7 +496,7 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
     if (options.scope === "day") {
       if (options.allDay !== false) {
         const allDay = surface.createDiv({ cls: "tm-calendar-allday" });
-        allDay.createSpan({ text: "all-day" });
+        allDay.createSpan({ text: t("calendar.allDay") });
         for (const task of (byDate.get(options.anchor) ?? []).filter(task => !calendarTime(task))) taskCard(allDay, task);
       }
       const scroll = surface.createDiv({ cls: "tm-calendar-day-scroll", attr: { "data-tm-scroll-key": "calendar-grid" } });
@@ -505,10 +509,10 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
       const scroll = surface.createDiv({ cls: "tm-calendar-day-scroll tm-calendar-week-scroll", attr: { "data-tm-scroll-key": "calendar-grid" } });
       const week = scroll.createDiv({ cls: `tm-calendar-week${options.scope === "four-day" ? " is-four-day" : ""}` });
       const header = week.createDiv({ cls: "tm-calendar-week-header" });
-      header.createSpan({ cls: "tm-calendar-week-gutter", text: "all-day" });
+      header.createSpan({ cls: "tm-calendar-week-gutter", text: t("calendar.allDay") });
       for (const day of days) {
         const column = header.createDiv({ cls: `tm-calendar-week-heading${day === todayIso() ? " is-today" : ""}` });
-        const button = column.createEl("button", { cls: "tm-calendar-date", text: localDate(day).toLocaleDateString(undefined, { weekday: "short", day: "numeric" }), attr: { "aria-label": `New task on ${formatDate(day, options.dateFormat)}` } });
+        const button = column.createEl("button", { cls: "tm-calendar-date", text: localDate(day).toLocaleDateString(dateLocale, { weekday: "short", day: "numeric" }), attr: { "aria-label": t("calendar.newOnDate", { date: formatDate(day, options.dateFormat) }) } });
         button.addEventListener("click", () => options.create({ scheduledDate: day }));
         for (const task of (byDate.get(day) ?? []).filter(task => !calendarTime(task))) taskCard(column, task);
         // A task dropped in the all-day row lands as it shows there: without a time.
@@ -529,12 +533,12 @@ export function renderCalendar(container: HTMLElement, options: CalendarOptions)
     for (let month = 0; month < 12; month++) {
       const section = year.createDiv();
       const anchor = `${date.getFullYear()}-${String(month + 1).padStart(2, "0")}-01`;
-      section.createEl("h3", { text: localDate(anchor).toLocaleDateString(undefined, { month: "long" }) });
+      section.createEl("h3", { text: localDate(anchor).toLocaleDateString(dateLocale, { month: "long" }) });
       monthGrid(section, anchor, true);
       const monthTasks = byMonth.get(anchor.slice(0, 7)) ?? [];
       if (monthTasks.length) {
         const list = section.createEl("details", { cls: "tm-calendar-month-tasks" });
-        list.createEl("summary", { text: `${monthTasks.length} tasks — expand to drag` });
+        list.createEl("summary", { text: t("calendar.expandMonth", { count: monthTasks.length }) });
         // Closed lists stay empty until first opened.
         let built = false;
         list.addEventListener("toggle", () => {

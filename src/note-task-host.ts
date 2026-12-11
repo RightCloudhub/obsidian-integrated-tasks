@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { MarkdownView, Notice, type App } from "obsidian";
 import type TaskManagerPlugin from "./main";
 import type { OpenEditorState } from "./main";
@@ -102,7 +103,7 @@ export class NoteTaskHost implements PropertyEditorHost {
     return task.id === NEW_TASK_ID && this.pending ? splitDestination(this.pending.draft.destination).path : task.path;
   }
 
-  async updateTasks(tasks: Task[], patch: BulkTaskPatch | ((task: Task) => BulkTaskPatch), failure = "Could not update the task."): Promise<void> {
+  async updateTasks(tasks: Task[], patch: BulkTaskPatch | ((task: Task) => BulkTaskPatch), failure = t("error.updateTask")): Promise<void> {
     if (this.pending && tasks.some(task => task.id === NEW_TASK_ID)) {
       patchPendingTask(this.pending, typeof patch === "function" ? patch(this.pending.task) : patch);
       this.changed();
@@ -125,7 +126,7 @@ export class NoteTaskHost implements PropertyEditorHost {
     if (!changing.length) return;
     void this.plugin.store.setStatus(changing, status).then(async paths => {
       for (const path of paths) await this.plugin.index.refreshPath(path);
-    }).catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : "Could not update the task."); });
+    }).catch((cause: unknown) => { new Notice(cause instanceof Error ? cause.message : t("error.updateTask")); });
   }
 
   setTaskStatus(tasks: Task[], status: TaskStatus): void {

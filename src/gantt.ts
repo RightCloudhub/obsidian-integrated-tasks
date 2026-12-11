@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { addDays, localDate } from "./calendar";
 import { formatDate } from "./date";
 import type { ProjectProperties } from "./types";
@@ -40,7 +41,7 @@ export function ganttRange(project: ProjectProperties): { start: string; end: st
 /** Start/end dates snap to days independently of the deadline. */
 export function resizeProjectDate(project: ProjectProperties, handle: GanttHandle, delta: number): { field: ProjectDateField; value: string } {
   const range = ganttRange(project);
-  if (!range) throw new Error("Set a start date and a valid end date first.");
+  if (!range) throw new Error(t("error.missingGanttDates"));
   // The start stops at the end, and the end at the start.
   if (handle === "start") {
     const value = addDays(range.start, Math.round(delta));
@@ -73,7 +74,7 @@ export function ganttSegments(start: string, days: number, zoom: GanttZoom): Gan
     if (offset === 0 || boundary) {
       const weekStartIso = addDays(iso, -((date.getDay() + 6) % 7));
       // In Obsidian's language, as the plugin's other dates are.
-      const label = zoom === "month" ? formatDate(weekStartIso, "MMM D") : zoom === "five-year" ? String(date.getFullYear()) : formatDate(iso, "MMM");
+      const label = zoom === "month" ? formatDate(weekStartIso, t("date.short")) : zoom === "five-year" ? String(date.getFullYear()) : formatDate(iso, t("date.monthShort"));
       const year = zoom === "month" ? localDate(weekStartIso).getFullYear() : date.getFullYear();
       const segment: GanttSegment = { start: iso, offset, days: 0, label };
       if (zoom !== "five-year" && lastYear !== undefined && year !== lastYear) segment.year = String(year);

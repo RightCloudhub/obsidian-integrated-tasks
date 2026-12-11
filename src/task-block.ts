@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { findLiveLine, lineContext, lineEnding, type LineContext } from "./markdown";
 import { rewriteTaskLine, scanTasks } from "./parser";
 import { indentText, indentUnit, indentWidth } from "./task-indentation";
@@ -21,14 +22,14 @@ export function liveTaskBlock(source: string | NoteSnapshot, task: Task, dateFor
   const { lines } = note;
   const start = findLiveLine(lines, task, sectionHeadingLevel, note);
   const live = note.tasks.get(start);
-  if (!live) throw new Error("Task is no longer a checklist item. Refresh and try again.");
+  if (!live) throw new Error(t("error.notChecklist"));
   let end = start + 1;
   for (let cursor = end; cursor < lines.length; cursor++) {
     if (!lines[cursor].trim()) continue;
     if (indentWidth(lines[cursor]) <= live.indent) break;
     end = cursor + 1;
   }
-  if (live.endLine >= end) throw new Error("Task structure changed. Check its indentation in the note before moving it.");
+  if (live.endLine >= end) throw new Error(t("error.taskStructureChanged"));
   return { start, end, indent: live.indent, lines: lines.slice(start, end), description: live.description, descriptionLines: live.descriptionLines };
 }
 

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { setIcon } from "obsidian";
 import { formatDate, todayIso } from "./date";
 import { renderProjectStatus, thingsDeadlineLabel } from "./things-row-details";
@@ -17,14 +18,14 @@ export function renderProjectHeaderDetails(parent: HTMLElement, project: Project
         const range = parent.createSpan({ cls: "tm-project-date-range" });
         if (project.scheduledDate) {
             const text = [projectDateLabel(project.scheduledDate, now), project.scheduledTime && taskTimeLabel(project.scheduledTime)].filter(Boolean).join(", ");
-            const start = range.createSpan({ text, attr: { title: `Start: ${formatDate(project.scheduledDate, dateFormat)}` } });
-            editable(start, `project start date: ${text}`, "date", edit);
+            const start = range.createSpan({ text, attr: { title: t("project.dateStart", { date: formatDate(project.scheduledDate, dateFormat) }) } });
+            editable(start, t("project.startDescription", { date: text }), "date", edit);
         }
         if (project.scheduledDate && project.endDate) range.createSpan({ text: " - ", attr: { "aria-hidden": "true" } });
         if (project.endDate) {
             const text = projectDateLabel(project.endDate, now);
-            const end = range.createSpan({ text, attr: { title: `End: ${formatDate(project.endDate, dateFormat)}` } });
-            editable(end, `project end date: ${text}`, "endDate", edit);
+            const end = range.createSpan({ text, attr: { title: t("project.dateEnd", { date: formatDate(project.endDate, dateFormat) }) } });
+            editable(end, t("project.endDescription", { date: text }), "endDate", edit);
         }
     }
     if (things) renderThingsProjectDeadline(deadlineParent, project, edit, dateFormat, now);
@@ -32,14 +33,14 @@ export function renderProjectHeaderDetails(parent: HTMLElement, project: Project
     if (project.parent && showParent) {
         const name = project.parent.replace(/\.md$/i, "");
         const source = parent.createSpan({ cls: "tm-task-source", text: name.split("/").pop(), attr: { title: name } });
-        editable(source, `parent project: ${name}`, "parent", edit);
+        editable(source, t("project.parentDescription", { name }), "parent", edit);
     }
 }
 
 function editable(element: HTMLElement, label: string, field: keyof ProjectDraft, edit: (field: keyof ProjectDraft) => void): void {
         element.setAttribute("role", "button");
         element.setAttribute("tabindex", "0");
-        element.setAttribute("aria-label", `Edit ${label}`);
+        element.setAttribute("aria-label", t("task.editProperty", { label }));
         element.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); edit(field); });
         element.addEventListener("keydown", event => {
             if (event.key !== "Enter" && event.key !== " ") return;
@@ -55,12 +56,12 @@ export function renderThingsProjectDates(parent: HTMLElement, project: Project, 
     const label = dates.createSpan({ cls: "tm-things-card-label" });
     if (project.scheduledDate) {
         const text = [longDate(project.scheduledDate, now), project.scheduledTime && taskTimeLabel(project.scheduledTime)].filter(Boolean).join(", ");
-        editable(label.createSpan({ text, attr: { title: `Start: ${formatDate(project.scheduledDate, dateFormat)}` } }), `project start date: ${text}`, "date", edit);
+        editable(label.createSpan({ text, attr: { title: t("project.dateStart", { date: formatDate(project.scheduledDate, dateFormat) }) } }), t("project.startDescription", { date: text }), "date", edit);
     }
     if (project.scheduledDate && project.endDate) label.createSpan({ text: " – ", attr: { "aria-hidden": "true" } });
     if (project.endDate) {
         const text = longDate(project.endDate, now);
-        editable(label.createSpan({ text, attr: { title: `End: ${formatDate(project.endDate, dateFormat)}` } }), `project end date: ${text}`, "endDate", edit);
+        editable(label.createSpan({ text, attr: { title: t("project.dateEnd", { date: formatDate(project.endDate, dateFormat) }) } }), t("project.endDescription", { date: text }), "endDate", edit);
     }
 }
 
@@ -68,18 +69,19 @@ export function renderThingsProjectDates(parent: HTMLElement, project: Project, 
 export function renderThingsProjectDeadline(parent: HTMLElement, project: Project, edit: (field: keyof ProjectDraft) => void, dateFormat: string, now = new Date()): void {
     if (!project.deadline) return;
     const urgent = deadlineIsOverdue(project.deadline, project.deadlineTime, now) || project.deadline === todayIso(now);
-    const due = parent.createSpan({ cls: `tm-things-card-property tm-things-project-deadline${urgent ? " is-urgent" : ""}`, attr: { title: `Deadline: ${formatDate(project.deadline, dateFormat)}` } });
+    const due = parent.createSpan({ cls: `tm-things-card-property tm-things-project-deadline${urgent ? " is-urgent" : ""}`, attr: { title: t("date.deadlineLabel", { date: formatDate(project.deadline, dateFormat) }) } });
     setIcon(due.createSpan({ cls: "tm-things-card-icon", attr: { "aria-hidden": "true" } }), "flag");
-    due.createSpan({ cls: "tm-things-card-label", text: `Deadline: ${longDate(project.deadline, now)}${project.deadlineTime ? `, ${taskTimeLabel(project.deadlineTime)}` : ""}` });
+    const deadline = [longDate(project.deadline, now), project.deadlineTime && taskTimeLabel(project.deadlineTime)].filter(Boolean).join(t("common.listSeparator"));
+    due.createSpan({ cls: "tm-things-card-label", text: t("date.deadlineLabel", { date: deadline }) });
     due.createSpan({ cls: "tm-things-card-extra", text: thingsDeadlineLabel(project.deadline, now) });
-    editable(due, `project deadline: ${formatDate(project.deadline, dateFormat)}`, "deadline", edit);
+    editable(due, t("project.deadlineDescription", { date: formatDate(project.deadline, dateFormat) }), "deadline", edit);
 }
 
 export function renderProjectDeadline(parent: HTMLElement, project: Project, edit: (field: keyof ProjectDraft) => void, dateFormat: string, now = new Date()): void {
     if (project.deadline) {
-        const due = parent.createSpan({ cls: `tm-task-due${deadlineIsDistant(project.deadline, now) ? " is-distant" : ""}${deadlineIsOverdue(project.deadline, project.deadlineTime, now) ? " is-overdue" : ""}`, attr: { title: `Deadline: ${formatDate(project.deadline, dateFormat)}` } });
+        const due = parent.createSpan({ cls: `tm-task-due${deadlineIsDistant(project.deadline, now) ? " is-distant" : ""}${deadlineIsOverdue(project.deadline, project.deadlineTime, now) ? " is-overdue" : ""}`, attr: { title: t("date.deadlineLabel", { date: formatDate(project.deadline, dateFormat) }) } });
         setIcon(due.createSpan({ cls: "tm-task-detail-icon", attr: { "aria-hidden": "true" } }), "flag");
         due.createSpan({ text: [taskDeadlineLabel(project.deadline, now), project.deadlineTime && taskTimeLabel(project.deadlineTime)].filter(Boolean).join(", ") });
-        editable(due, `project deadline: ${formatDate(project.deadline, dateFormat)}`, "deadline", edit);
+        editable(due, t("project.deadlineDescription", { date: formatDate(project.deadline, dateFormat) }), "deadline", edit);
     }
 }

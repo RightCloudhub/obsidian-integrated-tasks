@@ -1,7 +1,9 @@
+import { t } from "./i18n";
+import { priorityLabel, statusLabel } from "./i18n/labels";
 import { Modal, type App } from "obsidian";
 import { formatDate, parseDateExpression } from "./date";
 import { presentAsBottomSheet, trackModalViewport } from "./mobile-layout";
-import { PROJECT_COLORS, projectColorName, projectColorValue } from "./project-properties";
+import { PROJECT_COLORS, projectColorLabel, projectColorName, projectColorValue } from "./project-properties";
 import { STATUS_LABELS, TASK_STATUSES } from "./task-status";
 import type { Project, TaskStatus } from "./types";
 
@@ -39,7 +41,7 @@ export class ProjectCreatorModal extends Modal {
     this.modalEl.addClass("tm-editor-modal");
     const content = this.contentEl;
     content.empty();
-    content.createEl("h2", { text: "Create project" });
+    content.createEl("h2", { text: t("project.create") });
     const field = (label: string, kind: "input" | "select" | "textarea" = "input", placeholder?: string): HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement => {
       const row = content.createDiv({ cls: "tm-editor-field" });
       const caption = row.createEl("label", { text: label });
@@ -49,30 +51,33 @@ export class ProjectCreatorModal extends Modal {
       caption.addEventListener("click", () => input.focus());
       return input;
     };
-    const name = field("Project name", "input", "New project");
-    const date = field("Start date", "input", "Tomorrow or a formatted date");
-    const endDate = field("End date", "input", "Next Friday or a formatted date");
-    const deadline = field("Deadline", "input", "Next Friday or a formatted date");
-    const priority = field("Priority", "select");
-    for (const [value, text] of [["", "No priority"], ["1", "P1 — High"], ["2", "P2 — Medium"], ["3", "P3 — Low"]]) priority.createEl("option", { value, text });
-    const parent = field("Parent project", "select");
-    parent.createEl("option", { value: "", text: "No parent" });
+    const name = field(t("project.name"), "input", t("project.new"));
+    const date = field(t("property.startDate"), "input", t("project.startPlaceholder"));
+    const endDate = field(t("property.endDate"), "input", t("project.endPlaceholder"));
+    const deadline = field(t("property.deadline"), "input", t("project.endPlaceholder"));
+    const priority = field(t("property.priority"), "select");
+    priority.createEl("option", { value: "", text: t("common.noPriority") });
+    for (const level of [1, 2, 3] as const) {
+      priority.createEl("option", { value: String(level), text: t("project.priorityOption", { level, priority: priorityLabel(level) }) });
+    }
+    const parent = field(t("property.parent"), "select");
+    parent.createEl("option", { value: "", text: t("common.noParent") });
     for (const project of this.options.projects) parent.createEl("option", { value: project.path, text: project.path.replace(/\.md$/i, "") });
-    const tags = field("Tags", "input", "project, work");
+    const tags = field(t("property.tags"), "input", "project, work");
     tags.value = "project";
-    const status = field("Status", "select");
-    status.createEl("option", { value: "", text: "No status" });
-    for (const value of TASK_STATUSES) status.createEl("option", { value, text: STATUS_LABELS[value] });
+    const status = field(t("property.status"), "select");
+    status.createEl("option", { value: "", text: t("common.noStatus") });
+    for (const value of TASK_STATUSES) status.createEl("option", { value, text: statusLabel(value) });
     const colorRow = content.createDiv({ cls: "tm-editor-field" });
-    const colorLabel = colorRow.createEl("label", { text: "Color" });
+    const colorLabel = colorRow.createEl("label", { text: t("property.color") });
     let color: string | undefined;
     const colorPicker = renderProjectColorPicker(colorRow, "", value => { color = value; });
     colorLabel.addEventListener("click", () => colorPicker.focus());
-    const description = field("Description", "textarea", "What the project is for");
+    const description = field(t("property.description"), "textarea", t("project.descriptionPlaceholder"));
     const error = content.createDiv({ cls: "tm-editor-error", attr: { role: "alert" } });
     this.actions = this.modalEl.createDiv({ cls: "tm-editor-actions" });
-    const cancel = this.actions.createEl("button", { text: "Cancel" });
-    const create = this.actions.createEl("button", { text: "Create project", cls: "mod-cta" });
+    const cancel = this.actions.createEl("button", { text: t("common.cancel") });
+    const create = this.actions.createEl("button", { text: t("project.create"), cls: "mod-cta" });
     const submit = async (): Promise<void> => {
       if (create.disabled) return;
       const draft = { name: name.value, date: date.value, endDate: endDate.value, deadline: deadline.value,
@@ -111,19 +116,17 @@ export class ProjectCreatorModal extends Modal {
   }
 }
 
-const titleCase = (name: string): string => name[0].toUpperCase() + name.slice(1);
-
 /** Swatches with radio-group semantics, plus a hex field; reports "" for None and invalid hex text as typed. */
 export function renderProjectColorPicker(parent: HTMLElement, initial: string | undefined, change: (color: string) => void): { focus: () => void } {
   const container = parent.createDiv({ cls: "tm-project-color-field" });
-  const group = container.createDiv({ cls: "tm-project-color-swatches", attr: { role: "radiogroup", "aria-label": "Project color" } });
+  const group = container.createDiv({ cls: "tm-project-color-swatches", attr: { role: "radiogroup", "aria-label": t("project.color") } });
   const swatches = ["", ...PROJECT_COLORS].map(name => {
-    const label = name ? titleCase(name) : "None";
+    const label = name ? projectColorLabel(name) : t("common.none");
     const swatch = group.createEl("button", { cls: `tm-project-color-swatch${name ? "" : " is-none"}`, attr: { type: "button", role: "radio", "aria-label": label, title: label } });
     if (name) swatch.style.setProperty("--tm-project-color", projectColorValue(name)!);
     return { name, swatch };
   });
-  const hex = container.createEl("input", { cls: "tm-project-color-hex", type: "text", attr: { "aria-label": "Custom color", placeholder: "#rrggbb", maxlength: "7", spellcheck: "false" } });
+  const hex = container.createEl("input", { cls: "tm-project-color-hex", type: "text", attr: { "aria-label": t("project.customColor"), placeholder: "#rrggbb", maxlength: "7", spellcheck: "false" } });
   const paint = (selected: string | undefined): void => {
     const index = swatches.findIndex(entry => entry.name === selected);
     swatches.forEach((entry, position) => {
@@ -167,7 +170,7 @@ export const PROJECT_PROPERTY_NAMES = ["tags", "date", "end date", "deadline", "
  * property, as Convert to project gives a note: the ones left empty, empty.
  */
 export function projectNoteContent(draft: ProjectDraft, dateFormat: string, linkDates: boolean, reference = new Date()): string {
-  if (draft.parent === projectNotePath(draft.name)) throw new Error("A project cannot be its own parent.");
+  if (draft.parent === projectNotePath(draft.name)) throw new Error(t("error.projectOwnParent"));
   const frontmatter = { ...Object.fromEntries(PROJECT_PROPERTY_NAMES.map(name => [name, null])), ...projectDraftProperties(draft, dateFormat, linkDates, reference) };
   return `---\n${Object.entries(frontmatter).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("\n")}\n---\n`;
 }
@@ -178,20 +181,20 @@ export function projectDraftProperties(draft: ProjectDraft, dateFormat: string, 
     if (!value.trim()) return null;
     const text = value.trim().replace(/^\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/, "$1");
     const parsed = parseDateExpression(text, reference, dateFormat);
-    if (!parsed) throw new Error(`Could not understand the ${label}.`);
+    if (!parsed) throw new Error(t("error.projectDate", { label }));
     const formatted = formatDate(parsed, dateFormat);
     return linkDates ? `[[${formatted}]]` : formatted;
   };
-  if (draft.priority && !/^[123]$/.test(draft.priority)) throw new Error("Select a valid priority.");
+  if (draft.priority && !/^[123]$/.test(draft.priority)) throw new Error(t("error.invalidPriority"));
   const color = draft.color ? projectColorName(draft.color) : undefined;
-  if (draft.color && !color) throw new Error("Enter a color as a hex value such as #3366ff.");
+  if (draft.color && !color) throw new Error(t("error.invalidColor"));
   const status = draft.status ? (TASK_STATUSES as readonly string[]).includes(draft.status) ? STATUS_LABELS[draft.status as TaskStatus] : undefined : undefined;
-  if (draft.status && !status) throw new Error("Select a valid status.");
+  if (draft.status && !status) throw new Error(t("error.invalidStatus"));
   const description = draft.description?.trim();
   const tags = [...new Set(["project", ...draft.tags.split(/[,\s]+/).map(tag => tag.replace(/^#/, "")).filter(Boolean)])];
   return {
-    tags, date: date(draft.date, "start date"), "end date": date(draft.endDate, "end date"),
-    deadline: date(draft.deadline, "deadline"), priority: draft.priority ? Number(draft.priority) : null,
+    tags, date: date(draft.date, t("project.startDateLower")), "end date": date(draft.endDate, t("project.endDateLower")),
+    deadline: date(draft.deadline, t("project.deadlineLower")), priority: draft.priority ? Number(draft.priority) : null,
     parent: draft.parent ? `[[${draft.parent.replace(/\.md$/i, "")}]]` : null,
     // No placeholder when unset: an empty colour, status or description means none.
     ...(color ? { color } : {}),
@@ -209,7 +212,7 @@ export function projectFolderPath(value: unknown): string {
 export function projectNotePath(name: string): string {
   const title = name.trim().replace(/\.md$/i, "");
   if (!title || title === "." || title === ".." || /[\\/:*?"<>|#^[\]\r\n]/.test(title)) {
-    throw new Error("Enter a project name without path separators or special filename characters.");
+    throw new Error(t("error.invalidProjectName"));
   }
   return `${title}.md`;
 }

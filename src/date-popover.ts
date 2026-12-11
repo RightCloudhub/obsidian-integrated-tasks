@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { setIcon } from "obsidian";
 import { placePopover, popoverHost, registerDismiss, whileOpen } from "./choice-popover";
 import { addDays } from "./calendar";
@@ -40,7 +41,7 @@ export interface DatePopover {
 let open: DatePopover | undefined;
 
 /** "Mo" … "Su": weeks start on Monday, as in Things. */
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 function monthStart(date: string): string { return `${date.slice(0, 7)}-01`; }
 
@@ -113,7 +114,7 @@ export function parseWhenInput(text: string, kind: DatePopoverKind, current: Dat
 
 /** "Fri, Oct 9, 2026, 3:00 PM · 30m", or "No date". */
 export function describeWhen(value: DatePopoverValue): string {
-  const when = value.date ? [formatDate(value.date, "ddd, MMM D, YYYY"), value.time && taskTimeLabel(value.time)].filter(Boolean).join(", ") : "No date";
+  const when = value.date ? [formatDate(value.date, t("date.weekdayDateYear")), value.time && taskTimeLabel(value.time)].filter(Boolean).join(t("common.listSeparator")) : t("common.noDate");
   return value.duration ? `${when} · ${formatDuration(value.duration)}` : when;
 }
 
@@ -133,19 +134,21 @@ export function openDatePopover(options: DatePopoverOptions): DatePopover {
   const pending: DatePopoverValue = { ...options.value };
   let month = monthStart(pending.date ?? today);
 
-  const element = popoverHost(options.anchor).createDiv({ cls: "tm-date-popover", attr: { role: "dialog", "aria-label": options.label ?? (options.kind === "deadline" ? "Deadline" : "When") } });
+  const element = popoverHost(options.anchor).createDiv({ cls: "tm-date-popover", attr: { role: "dialog", "aria-label": options.label ?? (options.kind === "deadline" ? t("property.deadline") : t("task.when")) } });
 
   // One input on top; underneath, what it reads as (or, while empty, the current value).
   const top = element.createDiv({ cls: "tm-date-popover-row tm-date-popover-input" });
   setIcon(top.createSpan({ cls: "tm-date-popover-icon", attr: { "aria-hidden": "true" } }), "calendar");
-  const reads = options.kind === "scheduled" ? "date, time or duration" : options.kind === "deadline" ? "date or time" : "date";
-  const input = top.createEl("input", { type: "text", attr: { placeholder: `Type a ${reads}`, "aria-label": options.kind === "scheduled" ? "Date, time and duration" : options.kind === "deadline" ? "Date and time" : "Date", spellcheck: "false" } });
+  const fields = options.kind === "scheduled" ? "DateTimeDuration" : options.kind === "deadline" ? "DateTime" : "Date";
+  const input = top.createEl("input", { type: "text", attr: {
+    placeholder: t(`date.type${fields}`), "aria-label": t(`date.input${fields}`), spellcheck: "false"
+  } });
   const hint = element.createDiv({ cls: "tm-date-popover-hint" });
   const read = (): DatePopoverValue | undefined => parseWhenInput(input.value, options.kind, pending, now, options.dateFormat);
   const paintHint = (): void => {
     const typed = input.value.trim();
     const value = typed ? read() : pending;
-    hint.setText(value ? describeWhen(value) : `Not a ${reads}`);
+    hint.setText(value ? describeWhen(value) : t(`date.invalid${fields}`));
     hint.toggleClass("is-invalid", !value);
   };
   input.addEventListener("input", paintHint);
@@ -164,7 +167,7 @@ export function openDatePopover(options: DatePopoverOptions): DatePopover {
   };
   divider();
   // Reset clears all the popover sets: the date, its time and (for a schedule) the duration.
-  choice("rotate-ccw", "Reset", () => {
+  choice("rotate-ccw", t("date.reset"), () => {
     pending.date = pending.time = pending.duration = undefined;
     close(true, false);
   });
@@ -175,24 +178,24 @@ export function openDatePopover(options: DatePopoverOptions): DatePopover {
   const paintCalendar = (): void => {
     calendar.empty();
     const header = calendar.createDiv({ cls: "tm-date-popover-month" });
-    header.createSpan({ cls: "tm-date-popover-month-label", text: formatDate(month, "MMM YYYY") });
+    header.createSpan({ cls: "tm-date-popover-month-label", text: formatDate(month, t("date.monthShortYear")) });
     const nav = header.createDiv({ cls: "tm-date-popover-nav" });
     const navButton = (icon: string, label: string, go: () => void): void => {
       const button = nav.createEl("button", { cls: "clickable-icon", attr: { type: "button", "aria-label": label, title: label } });
       setIcon(button, icon);
       button.addEventListener("click", () => { go(); paintCalendar(); });
     };
-    navButton("chevron-left", "Previous month", () => { month = shiftMonth(month, -1); });
-    navButton("circle", "This month", () => { month = monthStart(today); });
-    navButton("chevron-right", "Next month", () => { month = shiftMonth(month, 1); });
-    const grid = calendar.createDiv({ cls: "tm-date-popover-grid", attr: { role: "group", "aria-label": formatDate(month, "MMMM YYYY") } });
-    for (const name of WEEKDAYS) grid.createSpan({ cls: "tm-date-popover-weekday", text: name });
+    navButton("chevron-left", t("date.previousMonth"), () => { month = shiftMonth(month, -1); });
+    navButton("circle", t("date.thisMonth"), () => { month = monthStart(today); });
+    navButton("chevron-right", t("date.nextMonth"), () => { month = shiftMonth(month, 1); });
+    const grid = calendar.createDiv({ cls: "tm-date-popover-grid", attr: { role: "group", "aria-label": formatDate(month, t("date.monthYear")) } });
+    for (const day of WEEKDAYS) grid.createSpan({ cls: "tm-date-popover-weekday", text: t(`date.dayOfWeek.${day}`) });
     const [year, value] = month.split("-").map(Number);
     const lead = (new Date(year, value - 1, 1).getDay() + 6) % 7;
     let day = addDays(month, -lead);
     for (let cell = 0; cell < 42; cell++, day = addDays(day, 1)) {
       const date = day;
-      const button = grid.createEl("button", { cls: "tm-date-popover-day", text: String(Number(date.slice(8))), attr: { type: "button", "aria-label": formatDate(date, "dddd, MMMM D, YYYY"), "data-date": date } });
+      const button = grid.createEl("button", { cls: "tm-date-popover-day", text: String(Number(date.slice(8))), attr: { type: "button", "aria-label": formatDate(date, t("date.full")), "data-date": date } });
       button.toggleClass("is-outside", date.slice(0, 7) !== month.slice(0, 7));
       button.toggleClass("is-today", date === today);
       button.toggleClass("is-selected", date === pending.date);

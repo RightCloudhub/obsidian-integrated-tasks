@@ -1,3 +1,4 @@
+import { setLocale, t } from "./i18n";
 import { dismissPopovers } from "./choice-popover";
 import { todayIso } from "./date";
 import { useIndentation } from "./task-indentation";
@@ -22,7 +23,7 @@ import { noteTokenEditor } from "./note-token-editor";
 import { noteTaskEditEditor, registerNoteTaskEdit } from "./note-task-edit";
 import { renderNoteTokens } from "./note-token-reading";
 import { EditorView } from "@codemirror/view";
-import { MarkdownView, Notice, Platform, Plugin, TFile, TFolder, WorkspaceLeaf, type Editor, type PaneType, type TAbstractFile, type ViewState } from "obsidian";
+import { getLanguage, MarkdownView, Notice, Platform, Plugin, TFile, TFolder, WorkspaceLeaf, type Editor, type PaneType, type TAbstractFile, type ViewState } from "obsidian";
 import { TaskEditorModal, initialDraft, type TaskEditorOptions, type TaskEditorProperty } from "./task-editor";
 import { TaskIndex, type RefreshOptions } from "./task-index";
 import { IndexedDbCache } from "./index-cache";
@@ -43,6 +44,13 @@ import { TaskSidebarView, TASK_SIDEBAR_VIEW } from "./task-sidebar";
 
 const LEGACY_SETTINGS = ["taskListRowHeight", "taskListRowHeightMultiplier", "hiddenListTaskProperties", "hiddenKanbanTaskProperties", "tasksHeading", "taskDeadlineDisplay", "linkTags", "taskHoverHighlight", "wrapTaskTitles", "wrapCalendarTaskTitles", "wrapKanbanTaskTitles", "showSubtaskCounts", "showGroupTaskCounts", "weeklyReview"];
 
+function obsidianLanguage(): string | null {
+  if (typeof getLanguage === "function") return getLanguage();
+  // Before Obsidian 1.8.7 the setting was only available through browser storage.
+  try { return window.localStorage?.getItem("language") ?? null; }
+  catch { return null; }
+}
+
 export interface OpenEditorState extends TaskViewState {
   focusProperty?: TaskEditorOptions["focusProperty"];
   preset?: TaskEditorPreset;
@@ -58,6 +66,7 @@ export default class TaskManagerPlugin extends Plugin {
   private unloaded = false;
 
   async onload(): Promise<void> {
+    setLocale(obsidianLanguage());
     await this.loadSettings();
     // Subtasks are indented as Obsidian's editor indents lists: Settings › Editor › Indent using tabs and Tab indent size.
     const vault = this.app.vault as typeof this.app.vault & { getConfig?(key: string): unknown };
@@ -91,25 +100,28 @@ export default class TaskManagerPlugin extends Plugin {
       context.addChild(new TaskQueryBlock(element, source, context.sourcePath, this));
     });
     this.addSettingTab(new TaskManagerSettingTab(this.app, this));
-    this.addRibbonIcon("circle-check-big", "Open task manager", () => void this.activateNavigation().catch((error) => new Notice(String(error))));
+    this.addRibbonIcon("circle-check-big", t("command.openTaskManager"), () => void this.activateNavigation().catch((error) => new Notice(String(error))));
     // The ribbon's button as a command, for the command palette, a hotkey or the mobile toolbar.
-    this.addCommand({ id: "open-task-manager", name: "Open task manager", callback: () => void this.activateNavigation().catch((error) => new Notice(String(error))) });
+    this.addCommand({ id: "open-task-manager", name: t("command.openTaskManager"), callback: () => void this.activateNavigation().catch((error) => new Notice(String(error))) });
 
     const commands: Array<[TaskViewMode, string, string]> = [
-      ["inbox", "Open inbox", "open-inbox"],
-      ["today", "Open today", "open-today"],
-      ["upcoming", "Open upcoming", "open-upcoming"],
-      ["all", "Open all tasks", "open-all-tasks"],
-      ["projects", "Open projects", "open-projects"]
+      ["inbox", t("command.openInbox"), "open-inbox"],
+      ["today", t("command.openToday"), "open-today"],
+      ["upcoming", t("command.openUpcoming"), "open-upcoming"],
+      ["all", t("command.openAllTasks"), "open-all-tasks"],
+      ["projects", t("command.openProjects"), "open-projects"]
     ];
     for (const [mode, name, id] of commands) {
       this.addCommand({ id, name, callback: () => void this.openTaskView({ mode }).catch((error) => new Notice(String(error))) });
     }
-    for (const [scope, layouts] of [["task", ["list", "calendar", "kanban"]], ["projects", ["list", "gantt"]]] as const) {
-      for (const layout of layouts) {
+    for (const [scope, layouts] of [
+      ["task", [["list", "command.taskList"], ["calendar", "command.taskCalendar"], ["kanban", "command.taskKanban"]]],
+      ["projects", [["list", "command.projectList"], ["gantt", "command.projectGantt"]]]
+    ] as const) {
+      for (const [layout, label] of layouts) {
         this.addCommand({
           id: `switch-${scope}-view-${layout}`,
-          name: `Switch ${scope} view to ${layout}`,
+          name: t(label),
           checkCallback: (checking) => {
             const view = this.app.workspace.getActiveViewOfType(TaskMainView);
             if (!view) return false;
@@ -126,15 +138,18 @@ export default class TaskManagerPlugin extends Plugin {
         });
       }
     }
-    for (const scope of ["day", "four-day", "week", "month", "year"] as const) {
+    for (const [scope, label] of [
+      ["day", "command.calendarDay"], ["four-day", "command.calendarFourDay"],
+      ["week", "command.calendarWeek"], ["month", "command.calendarMonth"], ["year", "command.calendarYear"]
+    ] as const) {
       this.addCommand({
         id: `switch-calendar-to-${scope}`,
-        name: `Switch calendar to ${scope === "four-day" ? "4 days" : scope}`,
+        name: t(label),
         checkCallback: checking => this.switchCalendarScope(scope, checking)
       });
     }
     for (const [direction, name] of [[-1, "previous"], [1, "next"]] as const) {
-      this.addCommand({ id: `calendar-${name}-period`, name: `Calendar: ${name} period`, checkCallback: checking => {
+      this.addCommand({ id: `calendar-${name}-period`, name: t(direction < 0 ? "command.calendarPrevious" : "command.calendarNext"), checkCallback: checking => {
         const view = this.app.workspace.getActiveViewOfType(TaskMainView);
         if (!view?.hasCalendar) return false;
         if (!checking) {
@@ -145,65 +160,65 @@ export default class TaskManagerPlugin extends Plugin {
         return true;
       } });
     }
-    this.addCommand({ id: "open-task-sidebar", name: "Open task details sidebar", callback: () => void this.activateTaskSidebar().catch((error) => new Notice(String(error))) });
+    this.addCommand({ id: "open-task-sidebar", name: t("command.openTaskSidebar"), callback: () => void this.activateTaskSidebar().catch((error) => new Notice(String(error))) });
     // Smart lists are made from a view's View options (Convert to smart list), and renamed, updated or deleted from their actions.
-    this.addCommand({ id: "edit-smart-list", name: "Open smart list actions", checkCallback: checking => {
+    this.addCommand({ id: "edit-smart-list", name: t("command.openSmartListActions"), checkCallback: checking => {
       const view = this.app.workspace.getActiveViewOfType(TaskMainView);
       if (!view || !this.activeSmartList()) return false;
       if (!checking) view.openSmartListActions();
       return true;
     } });
-    this.addCommand({ id: "delete-smart-list", name: "Delete smart list", checkCallback: checking => {
+    this.addCommand({ id: "delete-smart-list", name: t("command.deleteSmartList"), checkCallback: checking => {
       const list = this.activeSmartList();
       if (!list) return false;
       if (!checking) void this.deleteSmartList(list.id).catch(error => new Notice(String(error)));
       return true;
     } });
-    this.addCommand({ id: "edit-project", name: "Open project actions", checkCallback: checking => {
+    this.addCommand({ id: "edit-project", name: t("command.openProjectActions"), checkCallback: checking => {
       const view = this.app.workspace.getActiveViewOfType(TaskMainView);
       if (!view?.pagePath || !this.index.isProject(view.pagePath)) return false;
       if (!checking) view.openProjectActions();
       return true;
     } });
-    this.addCommand({ id: "edit-task", name: "Edit task", editorCheckCallback: (checking, editor, view) =>
+    this.addCommand({ id: "edit-task", name: t("command.editTask"), editorCheckCallback: (checking, editor, view) =>
       this.editCurrentLineTask(checking, editor, view.file) });
-    this.addCommand({ id: "edit-task-properties", name: "Open task menu", checkCallback: checking => this.editSelectedTaskProperties(checking) });
-    this.addCommand({ id: "new-task", name: "Create new task", callback: () => this.newTask() });
-    this.addCommand({ id: "new-project", name: "Create new project", callback: () => this.openProjectCreator() });
-    this.addCommand({ id: "add-heading", name: "Add new heading", checkCallback: checking => {
+    this.addCommand({ id: "edit-task-properties", name: t("command.openTaskMenu"), checkCallback: checking => this.editSelectedTaskProperties(checking) });
+    this.addCommand({ id: "new-task", name: t("command.newTask"), callback: () => this.newTask() });
+    this.addCommand({ id: "new-project", name: t("command.newProject"), callback: () => this.openProjectCreator() });
+    this.addCommand({ id: "add-heading", name: t("command.addHeading"), checkCallback: checking => {
       const view = this.app.workspace.getActiveViewOfType(TaskMainView);
       if (!view?.headingNote) return false;
       if (!checking) view.addHeading();
       return true;
     } });
-    this.addCommand({ id: "convert-task-tags", name: "Convert task tags to the tag format", callback: () => void this.convertTaskTags() });
-    this.addCommand({ id: "insert-task-query", name: "Insert task query", editorCallback: editor => editor.replaceSelection(TASK_QUERY_TEMPLATE) });
-    this.addCommand({ id: "import-tasks-plugin", name: "Import tasks from the Tasks plugin", callback: () => this.openTasksImport() });
-    this.addCommand({ id: "quick-switch", name: "Quick switch to view, project, tag, or task", callback: () => this.openQuickSwitcher() });
-    this.addCommand({ id: "rebuild-task-index", name: "Rebuild task index", callback: () => {
-      void this.index.rebuild().then(() => new Notice("Task index rebuilt.")).catch(error => new Notice(String(error)));
+    this.addCommand({ id: "convert-task-tags", name: t("command.convertTaskTags"), callback: () => void this.convertTaskTags() });
+    this.addCommand({ id: "insert-task-query", name: t("command.insertTaskQuery"), editorCallback: editor => editor.replaceSelection(TASK_QUERY_TEMPLATE) });
+    this.addCommand({ id: "import-tasks-plugin", name: t("command.importTasks"), callback: () => this.openTasksImport() });
+    this.addCommand({ id: "quick-switch", name: t("command.quickSwitch"), callback: () => this.openQuickSwitcher() });
+    this.addCommand({ id: "rebuild-task-index", name: t("command.rebuildIndex"), callback: () => {
+      void this.index.rebuild().then(() => new Notice(t("notice.indexRebuilt"))).catch(error => new Notice(String(error)));
     } });
-    this.addCommand({ id: "undo-task-change", name: "Undo last task change", checkCallback: checking => {
+    this.addCommand({ id: "undo-task-change", name: t("command.undo"), checkCallback: checking => {
       if (!this.store.lastChange()) return false;
       if (!checking) void this.undoTaskChange();
       return true;
     } });
-    this.addCommand({ id: "redo-task-change", name: "Redo last undone task change", checkCallback: checking => {
+    this.addCommand({ id: "redo-task-change", name: t("command.redo"), checkCallback: checking => {
       if (!this.store.lastUndone()) return false;
       if (!checking) void this.redoTaskChange();
       return true;
     } });
-    this.addRibbonIcon("plus", "Create new task", () => this.newTask());
+    this.addRibbonIcon("plus", t("command.newTask"), () => this.newTask());
 
-    this.addCommand({ id: "toggle-task-mode", name: "Toggle task mode", callback: () => {
+    this.addCommand({ id: "toggle-task-mode", name: t("command.taskMode"), callback: () => {
       void this.setTaskMode(!this.settings.taskMode).catch(error => new Notice(String(error)));
     } });
-    this.taskModeRibbon = this.addRibbonIcon("list-checks", "Task mode", () => {
+    this.taskModeRibbon = this.addRibbonIcon("list-checks", t("common.taskMode"), () => {
       void this.setTaskMode(!this.settings.taskMode).catch(error => new Notice(String(error)));
     });
     this.updateTaskModeControls();
     this.addCommand({
-      id: "convert-to-project", name: "Convert to project",
+      id: "convert-to-project", name: t("command.convertProject"),
       checkCallback: (checking) => {
         const view = this.app.workspace.getActiveViewOfType(TaskMainView) ?? this.app.workspace.getActiveViewOfType(MarkdownView);
         const path = view instanceof TaskMainView ? view.pagePath : view instanceof MarkdownView ? view.file?.path : undefined;
@@ -271,8 +286,8 @@ export default class TaskManagerPlugin extends Plugin {
   private offerUndo(change: TaskChange): void {
     if (!this.settings.showUndoNotices) return;
     const fragment = createFragment();
-    fragment.appendText(`${change.label}. `);
-    const button = fragment.createEl("button", { cls: "tm-undo-button", text: "Undo" });
+    fragment.appendText(t("change.notice", { label: change.label }));
+    const button = fragment.createEl("button", { cls: "tm-undo-button", text: t("common.undo") });
     const notice = new Notice(fragment, 6000);
     button.addEventListener("click", event => {
       event.stopPropagation();
@@ -284,13 +299,13 @@ export default class TaskManagerPlugin extends Plugin {
   /** Undo the given action, or the most recent one. */
   async undoTaskChange(change?: TaskChange): Promise<void> {
     const target = change ?? this.store.lastChange();
-    if (!target) { new Notice("Nothing to undo."); return; }
+    if (!target) { new Notice(t("notice.nothingToUndo")); return; }
     try {
       const paths = await this.store.undo(target);
       for (const path of paths) await this.index.refreshPath(path);
       const fragment = createFragment();
-      fragment.appendText(`Undone: ${target.label}. `);
-      const button = fragment.createEl("button", { cls: "tm-undo-button", text: "Redo" });
+      fragment.appendText(t("notice.undone", { label: target.label }));
+      const button = fragment.createEl("button", { cls: "tm-undo-button", text: t("common.redo") });
       const notice = new Notice(fragment, 6000);
       button.addEventListener("click", event => {
         event.stopPropagation();
@@ -298,20 +313,20 @@ export default class TaskManagerPlugin extends Plugin {
         void this.redoTaskChange(target);
       });
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : "Could not undo the change.");
+      new Notice(error instanceof Error ? error.message : t("error.undo"));
     }
   }
 
   /** Redo the given undone action, or the most recent one. */
   async redoTaskChange(change?: TaskChange): Promise<void> {
     const target = change ?? this.store.lastUndone();
-    if (!target) { new Notice("Nothing to redo."); return; }
+    if (!target) { new Notice(t("notice.nothingToRedo")); return; }
     try {
       const paths = await this.store.redo(target);
       for (const path of paths) await this.index.refreshPath(path);
-      new Notice(`Redone: ${target.label}`);
+      new Notice(t("notice.redone", { label: target.label }));
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : "Could not redo the change.");
+      new Notice(error instanceof Error ? error.message : t("error.redo"));
     }
   }
 
@@ -509,8 +524,8 @@ export default class TaskManagerPlugin extends Plugin {
 
   async saveSmartList(draft: SmartListDraft, id?: string): Promise<SmartList> {
     const name = draft.name.trim();
-    if (!name) throw new Error("Enter a list name.");
-    if (id && !this.settings.smartLists.some(list => list.id === id)) throw new Error("This smart list no longer exists.");
+    if (!name) throw new Error(t("error.emptyListName"));
+    if (id && !this.settings.smartLists.some(list => list.id === id)) throw new Error(t("error.smartListMissing"));
     const saved: SmartList = { ...draft, name, filters: cloneTaskFilters(draft.filters), id: id ?? crypto.randomUUID() };
     const previous = this.settings.smartLists;
     this.settings.smartLists = id ? previous.map(list => list.id === id ? saved : list) : [...previous, saved];
@@ -600,7 +615,7 @@ export default class TaskManagerPlugin extends Plugin {
     const full: ProjectDraft = { date: "", endDate: "", deadline: "", priority: "", parent: "", tags: "", ...draft };
     const folder = this.settings.projectFolder;
     const path = (folder ? `${folder}/` : "") + projectNotePath(full.name);
-    if (this.app.vault.getAbstractFileByPath(path)) throw new Error("A note with this name already exists.");
+    if (this.app.vault.getAbstractFileByPath(path)) throw new Error(t("error.nameTaken"));
     const content = projectNoteContent(full, this.dateFormat(), this.settings.linkDates);
     await this.ensureFolder(folder);
     await this.app.vault.create(path, content);
@@ -615,19 +630,19 @@ export default class TaskManagerPlugin extends Plugin {
    */
   async addHeading(path: string, name: string): Promise<void> {
     const title = name.trim();
-    if (!title || /[\r\n]/.test(title)) throw new Error("Enter a heading name.");
-    if (this.index.headingsForPath(path).some(heading => heading.name === title)) throw new Error("This note already has a heading with this name.");
+    if (!title || /[\r\n]/.test(title)) throw new Error(t("error.emptyHeading"));
+    if (this.index.headingsForPath(path).some(heading => heading.name === title)) throw new Error(t("error.duplicateHeading"));
     const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) throw new Error("The note no longer exists.");
-    await this.store.rewriteNotes([file], content => addSection(content, title, this.settings.sectionHeadingLevel, completedSectionName(this.settings.completedSection)), `Added heading “${title}”`);
+    if (!(file instanceof TFile)) throw new Error(t("error.noteMissing"));
+    await this.store.rewriteNotes([file], content => addSection(content, title, this.settings.sectionHeadingLevel, completedSectionName(this.settings.completedSection)), t("change.addHeading", { title }));
     await this.index.refreshPath(path);
   }
 
   /** Moves a heading's section (its tasks and text) before another's, or after the last, as one undoable change. */
   async moveHeading(path: string, heading: HeadingRef, before?: HeadingRef): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) throw new Error("The note no longer exists.");
-    await this.store.rewriteNotes([file], content => moveSection(content, this.settings.sectionHeadingLevel, heading, before), `Moved heading “${heading.name}”`);
+    if (!(file instanceof TFile)) throw new Error(t("error.noteMissing"));
+    await this.store.rewriteNotes([file], content => moveSection(content, this.settings.sectionHeadingLevel, heading, before), t("change.moveHeading", { title: heading.name }));
     await this.index.refreshPath(path);
   }
 
@@ -644,13 +659,13 @@ export default class TaskManagerPlugin extends Plugin {
   async updateProject(path: string, change: (draft: ProjectDraft) => ProjectDraft): Promise<string> {
     const file = this.app.vault.getAbstractFileByPath(path);
     const project = this.index.projects().find(project => project.path === path);
-    if (!(file instanceof TFile) || !project) throw new Error("Project note no longer exists.");
+    if (!(file instanceof TFile) || !project) throw new Error(t("error.projectMissing"));
     const draft = change(projectEditDraft(project, this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}));
     const folder = file.path.slice(0, file.path.lastIndexOf("/") + 1);
     const destination = folder + projectNotePath(draft.name);
     const existing = this.app.vault.getAbstractFileByPath(destination);
-    if (existing && existing !== file) throw new Error("A note with this name already exists.");
-    if (draft.parent === file.path || draft.parent === destination) throw new Error("A project cannot be its own parent.");
+    if (existing && existing !== file) throw new Error(t("error.nameTaken"));
+    if (draft.parent === file.path || draft.parent === destination) throw new Error(t("error.projectOwnParent"));
     await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) =>
       applyProjectDraft(frontmatter, draft, this.dateFormat(), this.settings.linkDates));
     if (destination !== file.path) {
@@ -673,15 +688,15 @@ export default class TaskManagerPlugin extends Plugin {
   /** Writes a project's description property; empty text removes it. */
   async setProjectDescription(path: string, text: string): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) throw new Error("Project note no longer exists.");
-    await this.store.updateFrontmatter(file, (frontmatter: Record<string, unknown>) => setProjectDescription(frontmatter, text), "Changed the project's description");
+    if (!(file instanceof TFile)) throw new Error(t("error.projectMissing"));
+    await this.store.updateFrontmatter(file, (frontmatter: Record<string, unknown>) => setProjectDescription(frontmatter, text), t("change.projectDescription"));
     await this.index.refreshPath(file);
   }
 
   /** Moves a project's note, and so its tasks, to the trash (the vault's or the system's, per Obsidian's setting). */
   async deleteProject(path: string): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) throw new Error("Project note no longer exists.");
+    if (!(file instanceof TFile)) throw new Error(t("error.projectMissing"));
     await this.app.fileManager.trashFile(file);
   }
 
@@ -692,7 +707,7 @@ export default class TaskManagerPlugin extends Plugin {
    */
   async openProject(path: string, { keepTaskMode = false, newLeaf = "tab" }: { keepTaskMode?: boolean; newLeaf?: PaneType | boolean } = {}): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) throw new Error("Project note no longer exists.");
+    if (!(file instanceof TFile)) throw new Error(t("error.projectMissing"));
     const leaf = await openFileIn(this.app, file, newLeaf);
     if (!this.settings.taskMode && !keepTaskMode) await this.setTaskMode(true);
     else await this.taskModeController?.sync();
@@ -731,7 +746,7 @@ export default class TaskManagerPlugin extends Plugin {
       if (markdown?.file?.path === task.path) await markdown.save();
       const paths = await this.store.resolveRecurring(task, outcome);
       for (const path of paths) await this.index.refreshPath(path);
-    }).catch(error => { new Notice(error instanceof Error ? error.message : `Could not ${outcome === "COMPLETED" ? "complete" : "cancel"} recurring task.`); })
+    }).catch(error => { new Notice(error instanceof Error ? error.message : t(outcome === "COMPLETED" ? "error.completeRecurring" : "error.cancelRecurring")); })
       .finally(() => this.pendingRecurringNotes.delete(key));
     return true;
   }
@@ -753,7 +768,7 @@ export default class TaskManagerPlugin extends Plugin {
       if (markdown?.file?.path === task.path) await markdown.save();
       await this.store.toggle(task, completed);
       await this.index.refreshPath(task.path);
-    }).catch(error => { new Notice(error instanceof Error ? error.message : "Could not update the task."); });
+    }).catch(error => { new Notice(error instanceof Error ? error.message : t("error.updateTask")); });
     return true;
   }
 
@@ -795,8 +810,9 @@ export default class TaskManagerPlugin extends Plugin {
 
   private updateTaskModeControls(): void {
     const enabled = this.settings.taskMode;
-    this.taskModeRibbon?.setAttribute("aria-label", `Task mode: ${enabled ? "On" : "Off"}`);
-    this.taskModeRibbon?.setAttribute("title", `Task mode: ${enabled ? "On" : "Off"}`);
+    const label = t("common.taskModeState", { state: t(enabled ? "common.enabled" : "common.disabled") });
+    this.taskModeRibbon?.setAttribute("aria-label", label);
+    this.taskModeRibbon?.setAttribute("title", label);
     this.taskModeRibbon?.setAttribute("aria-pressed", String(enabled));
     this.taskModeRibbon?.classList.toggle("is-active", enabled);
     this.refreshNavigation();
@@ -807,12 +823,12 @@ export default class TaskManagerPlugin extends Plugin {
       await this.app.fileManager.processFrontMatter(file, addProjectProperties);
       const moved = this.settings.moveConvertedProjects ? await this.moveToProjectFolder(file) : "stayed";
       await this.index.refreshPath(file.path);
-      const where = this.settings.projectFolder || "the vault root";
-      new Notice(moved === "taken" ? `Converted ${file.basename} to a project. A note with this name is already in ${where}, so it stayed where it is.`
-        : moved === "moved" ? `Converted ${file.basename} to a project and moved it to ${where}.`
-        : `Converted ${file.basename} to a project.`);
+      const where = this.settings.projectFolder || t("common.theVaultRoot");
+      new Notice(moved === "taken" ? t("notice.convertedProjectTaken", { name: file.basename, folder: where })
+        : moved === "moved" ? t("notice.convertedProjectMoved", { name: file.basename, folder: where })
+        : t("notice.convertedProject", { name: file.basename }));
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : "Could not convert the note to a project.");
+      new Notice(error instanceof Error ? error.message : t("error.convertProject"));
     }
   }
 
@@ -833,7 +849,7 @@ export default class TaskManagerPlugin extends Plugin {
   /** Creates a folder, and the folders above it, when missing; the vault root ("") always exists. */
   private async ensureFolder(folder: string): Promise<void> {
     if (!folder || this.app.vault.getAbstractFileByPath(folder) instanceof TFolder) return;
-    if (this.app.vault.getAbstractFileByPath(folder)) throw new Error(`${folder} is a file, not a folder.`);
+    if (this.app.vault.getAbstractFileByPath(folder)) throw new Error(t("error.expectedFolder", { path: folder }));
     await this.app.vault.createFolder(folder);
   }
 
@@ -951,7 +967,7 @@ export default class TaskManagerPlugin extends Plugin {
           await this.index.refreshPath(draft.destination);
           if (state.task && state.task.path !== draft.destination) await this.index.refreshPath(state.task.path);
         } catch (cause) {
-          const message = cause instanceof Error ? cause.message : "Could not save the task.";
+          const message = cause instanceof Error ? cause.message : t("error.saveTask");
           new Notice(message);
           throw cause;
         }
@@ -1060,14 +1076,14 @@ export default class TaskManagerPlugin extends Plugin {
       if (convertTagFormat(content, to) !== content) changed.push(file);
     }
     const written = to === "hash" ? "#tag" : "#[[tag]]";
-    if (!changed.length) { new Notice(`Every task tag is already written as ${written}.`); return; }
+    if (!changed.length) { new Notice(t("tags.alreadyConverted", { format: written })); return; }
     openConfirm(this.app, {
-      title: `Write task tags as ${written}?`,
-      message: `Tags on tasks in ${changed.length} note${changed.length === 1 ? "" : "s"} will be rewritten as ${written}${to === "hash" ? "; spaces in a tag become hyphens" : ""}. You can undo it.`,
-      confirm: "Convert tags",
-      run: () => void this.store.rewriteNotes(changed, content => convertTagFormat(content, to), `Converted task tags to ${written}`)
-        .then(async paths => { for (const path of paths) await this.index.refreshPath(path); new Notice(`Converted task tags in ${paths.length} note${paths.length === 1 ? "" : "s"}.`); })
-        .catch((error: unknown) => { new Notice(error instanceof Error ? error.message : "Could not convert the tags."); })
+      title: t("tags.confirmConvert", { format: written }),
+      message: t(to === "hash" ? "tags.confirmHashDetails" : "tags.confirmLinkDetails", { count: changed.length, format: written }),
+      confirm: t("tags.convert"),
+      run: () => void this.store.rewriteNotes(changed, content => convertTagFormat(content, to), t("change.convertTags", { format: written }))
+        .then(async paths => { for (const path of paths) await this.index.refreshPath(path); new Notice(t("notice.tagsConverted", { count: paths.length })); })
+        .catch((error: unknown) => { new Notice(error instanceof Error ? error.message : t("error.convertTags")); })
     });
   }
 
@@ -1095,7 +1111,7 @@ export default class TaskManagerPlugin extends Plugin {
     await this.saveSettings();
     // The format itself is unchanged, so only notes whose content changed are parsed again.
     await this.refreshDateParsing({ force: false });
-    new Notice(`Updated task dates in ${paths.length} note${paths.length === 1 ? "" : "s"}.`);
+    new Notice(t("notice.datesUpdated", { count: paths.length }));
   }
 
   dateFormat(): string {
